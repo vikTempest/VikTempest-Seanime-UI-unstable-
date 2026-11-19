@@ -1,4 +1,4 @@
-"""Builds viktempest-ui-test.json from src/seasons.js and the shared AniList cache src/anilist.js.
+"""Builds viktempest-anime-ui-test.json from src/seasons.js and the shared AniList cache src/anilist.js.
 
 Usage: python3 build.py
 """
@@ -18,18 +18,18 @@ assert src.count("$vsAniLib()") == 1
 payload = src.replace("$vsAniLib()", lib)
 
 manifest = {
-    "id": "viktempest-ui-test",
-    "name": "VikTempest UI (Test)",
+    "id": "viktempest-anime-ui-test",
+    "name": "VikTempest Anime UI (Test)",
     "version": VERSION,
     "manifestURI": "",
     "language": "javascript",
     "type": "plugin",
-    "description": "Testversion der neuen VikTempest UI. Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste und eine Einblendung am Folgenende.",
+    "description": "Testversion der neuen VikTempest Anime UI (Serien, Staffeln, Player). Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste und eine Einblendung am Folgenende.",
     "author": "Vik",
     "lang": "de",
     "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "playback", "storage"]}},
     "payload": payload,
 }
-with open("viktempest-ui-test.json", "w", encoding="utf8") as f:
+with open("viktempest-anime-ui-test.json", "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=2, ensure_ascii=False)
-print("wrote viktempest-ui-test.json", VERSION)
+print("wrote viktempest-anime-ui-test.json", VERSION)
