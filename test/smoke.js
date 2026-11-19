@@ -38,7 +38,7 @@ let [ev, data] = sent.pop()
 assert.strictEqual(ev, "seasons")
 assert.strictEqual(data.current, 3)
 assert.deepStrictEqual(data.seasons.map((s) => s.label), ["Staffel 1", "Staffel 2"])
-assert.deepStrictEqual(data.seasons.map((s) => s.progress), ["✓", "5/12"])
+assert.ok(!("progress" in data.seasons[0]))
 
 // A new picker (page reload) gets the seasons again
 handlers.ready()

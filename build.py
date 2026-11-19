@@ -4,7 +4,7 @@ Usage: python3 build.py
 """
 import json
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def read(path):
