@@ -136,7 +136,7 @@ option{background:#171717;color:#fff}
     if(n<=0){stop();done()}else el.textContent=fmt(n)},1000)}
   function close(){stop();c.className="";c.innerHTML="";window.webview.send("close",{})}
   window.webview.on("card",function(d){
-    stop();
+    stop();c.onmouseenter=c.onfocusin=null;
     if(!d){c.className="";c.innerHTML="";return}
     if(d.kind==="next"){
       c.innerHTML='<div class="nx">'+img(d.cover)+'<div><div class="ct">'+esc(d.label)+': '+esc(d.title)+'</div>'+
