@@ -2,7 +2,7 @@
 // its seasons, and a pick opens the other season.
 const assert = require("assert")
 const fs = require("fs")
-const payload = JSON.parse(fs.readFileSync(__dirname + "/../staffelwahl-test.json", "utf8")).payload
+const payload = JSON.parse(fs.readFileSync(__dirname + "/../viktempest-ui-test.json", "utf8")).payload
 
 const media = {
     1: { id: 1, type: "ANIME", format: "TV", episodes: 12, startDate: { year: 2020 }, title: { english: "Show" },

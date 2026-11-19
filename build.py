@@ -1,4 +1,4 @@
-"""Builds staffelwahl-test.json from src/seasons.js and the shared AniList cache src/anilist.js.
+"""Builds viktempest-ui-test.json from src/seasons.js and the shared AniList cache src/anilist.js.
 
 Usage: python3 build.py
 """
@@ -18,18 +18,18 @@ assert src.count("$vsAniLib()") == 1
 payload = src.replace("$vsAniLib()", lib)
 
 manifest = {
-    "id": "viktempest-staffelwahl-test",
-    "name": "Staffelwahl (Test)",
+    "id": "viktempest-ui-test",
+    "name": "VikTempest UI (Test)",
     "version": VERSION,
     "manifestURI": "",
     "language": "javascript",
     "type": "plugin",
-    "description": "Test: Staffelwahl über der Folgenliste, in Seanimes eigenem Plugin-Platz.",
+    "description": "Testversion der neuen VikTempest UI. Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste.",
     "author": "Vik",
     "lang": "de",
     "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "storage"]}},
     "payload": payload,
 }
-with open("staffelwahl-test.json", "w", encoding="utf8") as f:
+with open("viktempest-ui-test.json", "w", encoding="utf8") as f:
     json.dump(manifest, f, indent=2, ensure_ascii=False)
-print("wrote staffelwahl-test.json", VERSION)
+print("wrote viktempest-ui-test.json", VERSION)
