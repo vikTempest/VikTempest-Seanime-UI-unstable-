@@ -13,13 +13,15 @@ const media = {
          relations: { edges: [{ relationType: "PREQUEL", node: { id: 2, type: "ANIME" } }] } },
 }
 const store = {}, sent = [], navigated = []
-let onNav, handlers = {}, uiFn
+let onNav, handlers = {}, uiFn, ended, info = null
+const messages = [], calls = []
+const last = (ev) => { for (let i = sent.length - 1; i >= 0; i--) if (sent[i][0] === ev) return sent[i][1] }
 global.$store = { get: (k) => store[k], set: (k, v) => { store[k] = v } }
 global.$storage = { get: () => null, set: () => {} }
 global.$anilist = {
     customQuery: (body) => ({ Page: { media: body.variables.ids.map((id) => media[id]) } }),
-    getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
-        { status: "COMPLETED", progress: 12, media: { id: 1 } }, { status: "CURRENT", progress: 5, media: { id: 3 } }] }] } }),
+    getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
+        { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
 const ctx = {
@@ -28,21 +30,28 @@ const ctx = {
         return { setContent: (f) => assert(f().includes("webview.send(\"ready\"")), channel: {
             send: (ev, data) => sent.push([ev, data]), on: (ev, cb) => { handlers[ev] = cb } } }
     },
+    videoCore: {
+        addEventListener: (ev, cb) => { if (ev === "video-ended") ended = cb },
+        getCurrentPlaybackInfo: () => info,
+        showMessage: (m) => messages.push(m),
+        setFullscreen: (v) => calls.push("fullscreen:" + v),
+        terminate: () => calls.push("terminate"),
+    },
     screen: { onNavigate: (cb) => { onNav = cb }, loadCurrent: () => {}, navigateTo: (p, q) => navigated.push([p, q]) },
 }
 new Function(payload + "\ninit()")()
 uiFn(ctx)
 
 onNav({ pathname: "/entry", searchParams: { id: "3" } })
-let [ev, data] = sent.pop()
-assert.strictEqual(ev, "seasons")
+let data = last("seasons")
 assert.strictEqual(data.current, 3)
 assert.deepStrictEqual(data.seasons.map((s) => s.label), ["Staffel 1", "Staffel 2"])
 assert.ok(!("progress" in data.seasons[0]))
 
 // A new picker (page reload) gets the seasons again
+sent.length = 0
 handlers.ready()
-assert.strictEqual(sent.pop()[1].current, 3)
+assert.strictEqual(last("seasons").current, 3)
 
 // Picking season 1 opens its page, picking the open one does nothing
 handlers.pick({ id: 1 })
@@ -51,8 +60,48 @@ assert.deepStrictEqual(navigated, [["/entry", { id: "1" }]])
 
 // The movie page keeps its own entry; a page without other seasons hides the picker
 onNav({ pathname: "/entry", searchParams: { id: "2" } })
-assert.deepStrictEqual(sent.pop()[1].seasons.map((s) => s.label), ["Staffel 1", "MOVIE", "Staffel 2"])
+assert.deepStrictEqual(last("seasons").seasons.map((s) => s.label), ["Staffel 1", "MOVIE", "Staffel 2"])
 media[4] = { id: 4, type: "ANIME", format: "TV", startDate: { year: 2023 }, title: { english: "Alone" }, relations: { edges: [] } }
 onNav({ pathname: "/entry", searchParams: { id: "4" } })
-assert.strictEqual(sent.pop()[1], null)
+assert.strictEqual(last("seasons"), null)
+
+// End of an episode: the next one is still airing -> the player says when
+const ep = (n) => ({ episodeNumber: n, progressNumber: n })
+info = { media: { id: 3, episodes: 12, nextAiringEpisode: { episode: 8, airingAt: 1763830800 } }, episode: ep(7) }
+ended()
+assert.match(messages.pop(), /^Folge 8 erscheint am \w\w, \d+\.\d+\. um \d\d:\d\d$/)
+// Mid-season with the next episode out: Seanime's own auto next, nothing from us
+info = { media: { id: 3, episodes: 12 }, episode: ep(5) }
+sent.length = 0
+ended()
+assert.strictEqual(messages.length + sent.length, 0)
+
+// Last episode of season 1 -> card for season 2 (the movie in between is skipped)
+onNav({ pathname: "/entry", searchParams: { id: "1" } })
+info = { media: { id: 1, episodes: 12 }, episode: ep(12) }
+ended()
+let card = last("card")
+assert.deepStrictEqual([card.kind, card.id, card.label], ["next", 3, "Staffel 2"])
+assert.ok(calls.includes("fullscreen:false"))
+handlers.go({ id: 3 })
+assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "3", tab: "onlinestream" }])
+assert.ok(calls.includes("terminate"))
+
+// Sequel announced but not out -> the player says when it starts
+media[5] = { id: 5, type: "ANIME", format: "TV", status: "NOT_YET_RELEASED", startDate: { year: 2027, month: 4 }, title: { english: "Alone 2" },
+             relations: { edges: [{ relationType: "PREQUEL", node: { id: 4, type: "ANIME" } }] } }
+media[4].relations.edges.push({ relationType: "SEQUEL", node: { id: 5, type: "ANIME" } })
+store["vsa:m:4"] = null
+info = { media: { id: 4, episodes: 12 }, episode: ep(12) }
+ended()
+assert.strictEqual(messages.pop(), "Alone 2 startet im April 2027")
+
+// Last season, no sequel -> 4 recommendations without adult ones, card cleared on the next page
+onNav({ pathname: "/entry", searchParams: { id: "3" } })
+info = { media: { id: 3, episodes: 12 }, episode: ep(12) }
+ended()
+card = last("card")
+assert.deepStrictEqual(card.items.map((x) => x.id), [101, 103, 104, 105])
+onNav({ pathname: "/entry", searchParams: { id: "1" } })
+assert.strictEqual(last("card"), null)
 console.log("smoke ok")

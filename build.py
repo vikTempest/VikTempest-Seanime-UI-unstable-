@@ -4,7 +4,7 @@ Usage: python3 build.py
 """
 import json
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 
 def read(path):
@@ -24,10 +24,10 @@ manifest = {
     "manifestURI": "",
     "language": "javascript",
     "type": "plugin",
-    "description": "Testversion der neuen VikTempest UI. Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste.",
+    "description": "Testversion der neuen VikTempest UI. Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste und eine Einblendung am Folgenende.",
     "author": "Vik",
     "lang": "de",
-    "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "storage"]}},
+    "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "playback", "storage"]}},
     "payload": payload,
 }
 with open("viktempest-ui-test.json", "w", encoding="utf8") as f:

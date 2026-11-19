@@ -8,6 +8,9 @@
 // so nothing is pushed into the page and the picker can't go missing when Seanime rebuilds it.
 // The seasons come from the AniList PREQUEL/SEQUEL relations (shared cache in anilist.js).
 // Picking a season opens its page. Your lists are not touched.
+// At the end of an episode: when the next one isn't out yet, the player says when it comes; at the
+// end of a season a card above the player starts the next season after a countdown, or shows a few
+// recommendations and closes by itself.
 
 function init() {
     $ui.register((ctx) => {
@@ -82,9 +85,30 @@ html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;
 .m{margin-top:2px;font-size:.875rem;color:rgba(255,255,255,.62);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0}
 option{background:#171717;color:#fff}
-@media (max-width:640px){.h{font-size:1rem}}
-@media (prefers-reduced-motion:reduce){#p{transition:none}}
+#c{display:none;box-sizing:border-box;margin:4px 4px 12px;padding:16px;border-radius:16px;background:#141414;
+  border:1px solid rgba(255,255,255,.1)}
+#c.on{display:block}
+.ct{font-size:1.125rem;font-weight:600;line-height:1.3}
+.cs{margin-top:2px;font-size:.875rem;color:rgba(255,255,255,.62)}
+.nx{display:flex;gap:16px;align-items:center}
+.nx img{flex:none;width:64px;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:#222}
+.rw{display:grid;grid-template-columns:repeat(4,minmax(0,140px));gap:12px;margin-top:12px}
+.rc{all:unset;cursor:pointer;border-radius:10px;padding:4px;transition:background-color .15s ease}
+.rc:hover,.rc:focus-visible{background:rgba(255,255,255,.08)}
+.rc:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.55)}
+.rc img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:#222}
+.rc span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:6px;font-size:.8125rem;line-height:1.3}
+.bt{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.b{all:unset;box-sizing:border-box;min-height:40px;padding:0 16px;display:inline-flex;align-items:center;border-radius:10px;
+  font-size:.875rem;font-weight:600;cursor:pointer;background:rgba(255,255,255,.1);transition:background-color .15s ease}
+.b:hover{background:rgba(255,255,255,.16)}
+.b.p{background:#fff;color:#000}
+.b.p:hover{background:rgba(255,255,255,.85)}
+.b:focus-visible{box-shadow:0 0 0 2px #0c0c0c,0 0 0 4px rgba(255,255,255,.7)}
+@media (max-width:640px){.h{font-size:1rem}.rw{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){#p,.rc,.b{transition:none}}
 </style></head><body>
+<div id="c" role="region" aria-label="Wie geht es weiter" aria-live="polite"></div>
 <div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
 <div class="m" id="m"></div><select id="s" aria-label="Staffel wählen"></select></div>
@@ -104,6 +128,37 @@ option{background:#171717;color:#fff}
         esc(x.label+" · "+x.title)+"</option>"}).join("");
     p.className="on";
   });
+  // End card: the next season with a countdown, or recommendations that close by themselves
+  var c=document.getElementById("c"),timer=null;
+  function stop(){if(timer){clearInterval(timer);timer=null}}
+  function img(u){return u?'<img src="'+esc(u)+'" alt="">':'<img alt="">'}
+  function count(n,el,fmt,done){el.textContent=fmt(n);stop();timer=setInterval(function(){n--;
+    if(n<=0){stop();done()}else el.textContent=fmt(n)},1000)}
+  function close(){stop();c.className="";c.innerHTML="";window.webview.send("close",{})}
+  window.webview.on("card",function(d){
+    stop();
+    if(!d){c.className="";c.innerHTML="";return}
+    if(d.kind==="next"){
+      c.innerHTML='<div class="nx">'+img(d.cover)+'<div><div class="ct">'+esc(d.label)+': '+esc(d.title)+'</div>'+
+        '<div class="cs" id="cd"></div><div class="bt"><button class="b p" id="go">Jetzt ansehen</button>'+
+        '<button class="b" id="no">Abbrechen</button></div></div></div>';
+      function go(){stop();window.webview.send("go",{id:d.id})}
+      document.getElementById("go").onclick=go;
+      document.getElementById("no").onclick=close;
+      count(d.seconds,document.getElementById("cd"),function(n){return "Startet in "+n+" s"},go);
+    }else{
+      c.innerHTML='<div class="ct">Das war die letzte Staffel</div><div class="cs" id="cd"></div><div class="rw">'+
+        d.items.map(function(x){return '<button class="rc" data-id="'+x.id+'">'+img(x.cover)+'<span>'+esc(x.title)+'</span></button>'}).join("")+
+        '</div><div class="bt"><button class="b" id="no">Schließen</button></div>';
+      Array.prototype.forEach.call(c.querySelectorAll(".rc"),function(b){b.onclick=function(){stop();window.webview.send("open",{id:+b.getAttribute("data-id")})}});
+      document.getElementById("no").onclick=close;
+      var cd=document.getElementById("cd");
+      count(d.seconds,cd,function(n){return "Vielleicht gefällt dir das. Schließt in "+n+" s"},close);
+      // Looking at the suggestions stops the countdown
+      c.onmouseenter=c.onfocusin=function(){if(timer){stop();cd.textContent="Vielleicht gefällt dir das"}};
+    }
+    c.className="on";
+  });
   window.webview.send("ready",{});
 })();
 </script></body></html>`
@@ -112,17 +167,21 @@ option{background:#171717;color:#fff}
         view.setContent(() => HTML)
 
         let mediaId = 0
+        // The end card of this page (see below), sent again to a new picker
+        let card = null
         function push() {
             let data = null
             try { data = mediaId ? seasonsFor(mediaId) : null }
             catch (e) { console.warn("staffelwahl: could not load the seasons", e) }
             view.channel.send("seasons", data)
+            view.channel.send("card", card)
         }
 
         ctx.screen.onNavigate((e) => {
             const id = e.pathname === "/entry" ? parseInt(String((e.searchParams || {}).id || ""), 10) || 0 : 0
             if (id === mediaId) return
             mediaId = id
+            card = null
             if (id) push()
         })
         // A new picker (page opened, Seanime reloaded) asks for its seasons
@@ -130,6 +189,105 @@ option{background:#171717;color:#fff}
         view.channel.on("pick", (e) => {
             const id = e && parseInt(String(e.id), 10)
             if (id && id !== mediaId) ctx.screen.navigateTo("/entry", { id: String(id) })
+        })
+
+        // ---- End of an episode
+        // Seanime's own "auto next" plays the next episode of the same season. This covers what it
+        // can't: the next episode isn't out yet, or the season is over.
+        const vc = ctx.videoCore
+        const DAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
+        const pad = (n) => (n < 10 ? "0" : "") + n
+
+        function airText(sec) {
+            const d = new Date(sec * 1000)
+            return "am " + DAYS[d.getDay()] + ", " + d.getDate() + "." + (d.getMonth() + 1) + ". um " + pad(d.getHours()) + ":" + pad(d.getMinutes())
+        }
+        function startText(n) {
+            const d = n.startDate || {}
+            if (d.year && d.month && d.day) return "am " + d.day + "." + d.month + "." + d.year
+            if (d.year && d.month) return "im " + ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+                "September", "Oktober", "November", "Dezember"][d.month - 1] + " " + d.year
+            return d.year ? String(d.year) : "bald"
+        }
+
+        // The next season: the first season that starts after this one (a movie in between is
+        // skipped), otherwise whatever comes next (e.g. a final movie)
+        function sequelOf(id) {
+            const all = franchise(id)
+            const me = all.filter((n) => n.id === id)[0]
+            if (!me) return null
+            const later = all.filter((n) => n.id !== id && n.status !== "CANCELLED" && dateKey(n) > dateKey(me))
+            return later.filter((n) => SEASON_FORMATS[n.format])[0] || later[0] || null
+        }
+
+        function recommendations(id) {
+            try {
+                const d = JSON.parse(JSON.stringify($anilist.getAnimeDetails(id)))
+                return ((d && d.recommendations && d.recommendations.edges) || [])
+                    .map((e) => e && e.node && e.node.mediaRecommendation)
+                    .filter((m) => m && m.id && !m.isAdult)
+                    .slice(0, 4)
+                    .map((m) => ({ id: m.id, title: titleOf(m), cover: (m.coverImage && (m.coverImage.large || m.coverImage.extraLarge)) || "" }))
+            }
+            catch (e) {
+                console.warn("staffelwahl: no recommendations", e)
+                return []
+            }
+        }
+
+        function showCard(c) {
+            card = c
+            // The card sits above the player, out of sight in fullscreen
+            try { vc.setFullscreen(false) } catch (e) {}
+            view.channel.send("card", c)
+        }
+
+        function onEnded() {
+            const info = JSON.parse(JSON.stringify(vc.getCurrentPlaybackInfo() || null))
+            const media = info && info.media, ep = info && info.episode
+            if (!media || !media.id || !ep) return
+            const num = ep.progressNumber || ep.episodeNumber || 0
+            const airing = media.nextAiringEpisode
+            if (airing && airing.episode && num >= airing.episode - 1) {
+                vc.showMessage("Folge " + airing.episode + " erscheint " + airText(airing.airingAt), 10000)
+                return
+            }
+            if (!media.episodes || num < media.episodes) return
+            const next = sequelOf(media.id)
+            if (next && next.status === "NOT_YET_RELEASED") {
+                vc.showMessage(titleOf(next) + " startet " + startText(next), 10000)
+                return
+            }
+            if (next) {
+                const list = seasonsFor(next.id)
+                const entry = list && list.seasons.filter((x) => x.id === next.id)[0]
+                showCard({ kind: "next", id: next.id, label: entry ? entry.label : "Weiter", title: titleOf(next), cover: next.cover || "", seconds: 10 })
+                return
+            }
+            const items = recommendations(media.id)
+            if (items.length) showCard({ kind: "recs", items: items, seconds: 20 })
+        }
+
+        try {
+            vc.addEventListener("video-ended", () => {
+                try { onEnded() } catch (e) { console.warn("staffelwahl: end of episode", e) }
+            })
+        }
+        catch (e) {
+            console.warn("staffelwahl: player events not available", e)
+        }
+
+        view.channel.on("close", () => { card = null })
+        // Next season: close the old player first, so Seanime doesn't keep playing the old season
+        view.channel.on("go", (e) => {
+            const id = e && parseInt(String(e.id), 10)
+            if (!id) return
+            try { vc.terminate() } catch (err) {}
+            ctx.screen.navigateTo("/entry", { id: String(id), tab: "onlinestream" })
+        })
+        view.channel.on("open", (e) => {
+            const id = e && parseInt(String(e.id), 10)
+            if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
         })
         ctx.screen.loadCurrent()
     })
