@@ -4,7 +4,8 @@ Usage: python3 build.py
 """
 import json
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
+ID = "viktempest-anime-ui-test"
 
 
 def read(path):
@@ -15,10 +16,10 @@ def read(path):
 src = "\n".join(l for l in read("src/seasons.js").split("\n") if not l.startswith("/// <reference"))
 lib = "\n".join(l for l in read("src/anilist.js").strip().split("\n") if not l.startswith("//"))
 assert src.count("$vsAniLib()") == 2
-payload = src.replace("$vsAniLib()", lib)
+payload = src.replace("$vsAniLib()", lib).replace("$EXT_ID", json.dumps(ID))
 
 manifest = {
-    "id": "viktempest-anime-ui-test",
+    "id": ID,
     "name": "VikTempest Anime UI (Test)",
     "version": VERSION,
     "manifestURI": "",
@@ -27,7 +28,7 @@ manifest = {
     "description": "Testversion der neuen VikTempest Anime UI (Serien, Staffeln, Player). Läuft neben der normalen VikTempest UI, ohne sie zu ersetzen. Bisher: Staffelwahl über der Folgenliste und eine Einblendung am Folgenende.",
     "author": "Vik",
     "lang": "de",
-    "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "playback", "storage"]}},
+    "plugin": {"version": "1", "permissions": {"scopes": ["anilist", "playback", "settings", "storage"]}},
     "payload": payload,
 }
 with open("viktempest-anime-ui-test.json", "w", encoding="utf8") as f:

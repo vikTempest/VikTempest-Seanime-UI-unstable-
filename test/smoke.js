@@ -24,7 +24,7 @@ global.$anilist = {
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
-let hook
+let hook, tab
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
     newWebview: (opts) => {
@@ -40,6 +40,9 @@ const ctx = {
         terminate: () => calls.push("terminate"),
     },
     setTimeout: () => {},
+    anime: { registerEntryEpisodeTab: (o) => { tab = o } },
+    appSettings: { set: () => Promise.resolve() },
+    toast: { success: () => {} },
     screen: { onNavigate: (cb) => { onNav = cb }, loadCurrent: () => {}, navigateTo: (p, q) => navigated.push([p, q]) },
 }
 new Function(payload + "\ninit()")()
@@ -59,7 +62,7 @@ assert.strictEqual(last("seasons").current, 3)
 // Picking season 1 opens its page, picking the open one does nothing
 handlers.pick({ id: 1 })
 handlers.pick({ id: 3 })
-assert.deepStrictEqual(navigated, [["/entry", { id: "1" }]])
+assert.deepStrictEqual(navigated, [["/entry", { id: "1", tab: "ext:viktempest-anime-ui-test" }]])
 
 // The movie page keeps its own entry; a page without other seasons hides the picker
 onNav({ pathname: "/entry", searchParams: { id: "2" } })
@@ -107,6 +110,15 @@ card = last("card")
 assert.deepStrictEqual(card.items.map((x) => x.id), [101, 103, 104, 105])
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
 assert.strictEqual(last("card"), null)
+// "Folgen" tab: Seanime's list as it is; a click goes over the home page into online streaming
+const col = { episodes: [1] }
+assert.strictEqual(tab.onEpisodeCollection({ mediaId: 1, episodeCollection: col }), col)
+navigated.length = 0
+tab.onSelectEpisode({ mediaId: 1, episodeNumber: 4 })
+assert.deepStrictEqual(navigated.pop(), ["/entry", {}])
+onNav({ pathname: "/", searchParams: {} })
+assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
+
 // Home page: one entry per series, the season you are watching; other anime stay where they are
 const entry = (id, status) => ({ mediaId: id, media: { id: id, startDate: media[id] ? media[id].startDate : {} }, listData: { status: status } })
 const lc = {

@@ -276,6 +276,7 @@ option{background:#171717;color:#fff}
         }
 
         ctx.screen.onNavigate((e) => {
+            if (pendingPlay && e.pathname !== "/entry") playNow()
             const id = e.pathname === "/entry" ? parseInt(String((e.searchParams || {}).id || ""), 10) || 0 : 0
             if (id === mediaId) return
             mediaId = id
@@ -286,8 +287,56 @@ option{background:#171717;color:#fff}
         view.channel.on("ready", push)
         view.channel.on("pick", (e) => {
             const id = e && parseInt(String(e.id), 10)
-            if (id && id !== mediaId) ctx.screen.navigateTo("/entry", { id: String(id) })
+            if (id && id !== mediaId) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
         })
+
+        // ---- Episode list
+        // A "Folgen" tab on the anime page: Seanime's own episode list with pictures, for the season
+        // whose page is open (switch seasons with the picker above). Seanime draws it; the plugin
+        // only says what a click does: start the episode in online streaming.
+        const EPISODES_TAB = "ext:" + $EXT_ID
+        ctx.anime.registerEntryEpisodeTab({
+            name: "Folgen",
+            icon: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='currentColor' width='18' height='18'><path d='M4 5h16v2H4zm0 6h10v2H4zm0 6h10v2H4zm13-5 5 3.5-5 3.5z'/></svg>",
+            shouldShow: () => true,
+            onEpisodeCollection: (e) => e.episodeCollection,
+            onSelectEpisode: (e) => {
+                if (e && e.mediaId && e.episodeNumber) play(e.mediaId, e.episodeNumber)
+            },
+        })
+
+        // Seanime only picks the view (episode list, online streaming) when the anime id in the
+        // address changes, so on the same page the plugin goes over the home page first: it opens
+        // the anime page without an id, Seanime goes home by itself, then the episode opens.
+        // shortcut: the home page shows for a moment; a plugin API to open a view would remove it.
+        let pendingPlay = null
+        function play(id, episode) {
+            pendingPlay = { id: String(id), tab: "onlinestream", episode: String(episode) }
+            ctx.screen.navigateTo("/entry", {})
+            // If Seanime doesn't go home by itself, open the episode anyway
+            ctx.setTimeout(() => { if (pendingPlay) playNow() }, 1500)
+        }
+        function playNow() {
+            const q = pendingPlay
+            pendingPlay = null
+            if (q) ctx.screen.navigateTo("/entry", q)
+        }
+
+        // Anime pages open on the "Folgen" tab: Seanime's "Default episode source" setting. Set once
+        // (Seanime asks you to allow it); changed back later, the plugin leaves it alone.
+        try {
+            if (!$storage.get("ui:defaultSourceSet") && ctx.appSettings && ctx.appSettings.set) {
+                ctx.setTimeout(() => {
+                    Promise.resolve(ctx.appSettings.set("library.defaultPlaybackSource", EPISODES_TAB))
+                        .then(() => {
+                            $storage.set("ui:defaultSourceSet", true)
+                            ctx.toast.success("Anime-Seiten öffnen ab jetzt mit der Folgenliste.")
+                        })
+                        .catch((err) => console.warn("anime-ui: could not set the default episode source", err))
+                }, 1500)
+            }
+        }
+        catch (err) {}
 
         // ---- End of an episode
         // Seanime's own "auto next" plays the next episode of the same season. This covers what it
@@ -385,7 +434,7 @@ option{background:#171717;color:#fff}
         })
         view.channel.on("open", (e) => {
             const id = e && parseInt(String(e.id), 10)
-            if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
+            if (id) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
         })
         ctx.screen.loadCurrent()
 
