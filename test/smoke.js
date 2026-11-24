@@ -24,7 +24,8 @@ global.$anilist = {
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
-let hook, tab
+let hook, tab, domReady
+const appended = []
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
     newWebview: (opts) => {
@@ -43,6 +44,11 @@ const ctx = {
     anime: { registerEntryEpisodeTab: (o) => { tab = o } },
     appSettings: { set: () => Promise.resolve() },
     toast: { success: () => {} },
+    dom: {
+        onReady: (cb) => { domReady = cb }, onMainTabReady: () => {},
+        queryOne: (sel) => Promise.resolve(sel === "body" ? { append: (el) => appended.push(el) } : null),
+        createElement: () => Promise.resolve({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v }, setText(x) { this.text = x } }),
+    },
     screen: { onNavigate: (cb) => { onNav = cb }, loadCurrent: () => {}, navigateTo: (p, q) => navigated.push([p, q]) },
 }
 new Function(payload + "\ninit()")()
@@ -130,4 +136,10 @@ hook({ libraryCollection: lc, next: () => { nextCalled = true } })
 assert.ok(nextCalled)
 assert.deepStrictEqual(lc.lists[0].entries.map((e) => e.mediaId), [3, 4])
 assert.deepStrictEqual(lc.continueWatchingList.map((e) => e.baseAnime.id), [1])
-console.log("smoke ok")
+// The carousel above the "Folgen" grid is hidden by one style element
+domReady()
+setTimeout(() => {
+    assert.strictEqual(appended.length, 1)
+    assert.match(appended[0].text, /plugin-episode-tab-view\] \.UI-Carousel__root\{display:none\}/)
+    console.log("smoke ok")
+}, 0)

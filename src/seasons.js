@@ -322,6 +322,23 @@ option{background:#171717;color:#fff}
             if (q) ctx.screen.navigateTo("/entry", q)
         }
 
+        // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.
+        // Plain CSS on Seanime's own class names, put on the page once (again after a reload).
+        const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}"
+        function addStyle() {
+            ctx.dom.queryOne("[data-anime-ui-style]").then((el) => {
+                if (el) return
+                return Promise.all([ctx.dom.createElement("style"), ctx.dom.queryOne("body")]).then((r) => {
+                    if (!r[0] || !r[1]) return
+                    r[0].setAttribute("data-anime-ui-style", "1")
+                    r[0].setText(STYLE)
+                    r[1].append(r[0])
+                })
+            }).catch((err) => console.warn("anime-ui: could not add the style", err))
+        }
+        ctx.dom.onReady(addStyle)
+        ctx.dom.onMainTabReady(addStyle)
+
         // Anime pages open on the "Folgen" tab: Seanime's "Default episode source" setting. Set once
         // (Seanime asks you to allow it); changed back later, the plugin leaves it alone.
         try {
