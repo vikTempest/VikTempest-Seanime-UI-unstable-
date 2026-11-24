@@ -20,21 +20,29 @@ global.$store = { get: (k) => store[k], set: (k, v) => { store[k] = v } }
 global.$storage = { get: () => null, set: () => {} }
 global.$anilist = {
     customQuery: (body) => ({ Page: { media: body.variables.ids.map((id) => media[id]) } }),
+    getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
+        { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", nextAiringEpisode: { episode: 9 } } },
+        { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", nextAiringEpisode: { episode: 8 } } }] }] } }),
     getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
 let hook, tab, domReady
+const videoEvents = {}
 const appended = []
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
     newWebview: (opts) => {
+        if (opts.slot === "fixed") {
+            assert.ok(opts.hidden)
+            return { setContent: () => {}, show: () => calls.push("cover:on"), hide: () => calls.push("cover:off") }
+        }
         assert.strictEqual(opts.slot, "before-anime-entry-episode-list")
         return { setContent: (f) => assert(f().includes("webview.send(\"ready\"")), channel: {
             send: (ev, data) => sent.push([ev, data]), on: (ev, cb) => { handlers[ev] = cb } } }
     },
     videoCore: {
-        addEventListener: (ev, cb) => { if (ev === "video-ended") ended = cb },
+        addEventListener: (ev, cb) => { videoEvents[ev] = cb; if (ev === "video-ended") ended = cb },
         getCurrentPlaybackInfo: () => info,
         showMessage: (m) => messages.push(m),
         setFullscreen: (v) => calls.push("fullscreen:" + v),
@@ -69,6 +77,16 @@ assert.strictEqual(last("seasons").current, 3)
 handlers.pick({ id: 1 })
 handlers.pick({ id: 3 })
 assert.deepStrictEqual(navigated, [["/entry", { id: "1", tab: "ext:viktempest-anime-ui-test" }]])
+
+// "Weiterschauen": episode 6 of season 2; nothing while a video is loaded
+assert.deepStrictEqual(last("next"), { episode: 6 })
+videoEvents["video-loaded"]()
+assert.strictEqual(last("next"), null)
+videoEvents["video-terminated"]()
+assert.deepStrictEqual(last("next"), { episode: 6 })
+// Episode 8 isn't out yet: no button; not on the list: episode 1
+onNav({ pathname: "/entry", searchParams: { id: "1" } })
+assert.strictEqual(last("next"), null)
 
 // The movie page keeps its own entry; a page without other seasons hides the picker
 onNav({ pathname: "/entry", searchParams: { id: "2" } })
@@ -120,10 +138,14 @@ assert.strictEqual(last("card"), null)
 const col = { episodes: [1] }
 assert.strictEqual(tab.onEpisodeCollection({ mediaId: 1, episodeCollection: col }), col)
 navigated.length = 0
+calls.length = 0
 tab.onSelectEpisode({ mediaId: 1, episodeNumber: 4 })
 assert.deepStrictEqual(navigated.pop(), ["/entry", {}])
+assert.deepStrictEqual(calls, ["cover:on"])
 onNav({ pathname: "/", searchParams: {} })
 assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
+videoEvents["video-loaded"]()
+assert.deepStrictEqual(calls, ["cover:on", "cover:off"])
 
 // Home page: one entry per series, the season you are watching; other anime stay where they are
 const entry = (id, status) => ({ mediaId: id, media: { id: id, startDate: media[id] ? media[id].startDate : {} }, listData: { status: status } })

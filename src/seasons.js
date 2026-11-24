@@ -203,13 +203,18 @@ option{background:#171717;color:#fff}
 .b.p{background:#fff;color:#000}
 .b.p:hover{background:rgba(255,255,255,.85)}
 .b:focus-visible{box-shadow:0 0 0 2px #0c0c0c,0 0 0 4px rgba(255,255,255,.7)}
+#r{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+#w{gap:8px;margin:4px}
+#w[hidden]{display:none}
+#w svg{width:16px;height:16px}
 @media (max-width:640px){.h{font-size:1rem}.rw{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){#p,.rc,.b{transition:none}}
 </style></head><body>
 <div id="c" role="region" aria-label="Wie geht es weiter" aria-live="polite"></div>
-<div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+<div id="r"><div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
 <div class="m" id="m"></div><select id="s" aria-label="Staffel wählen"></select></div>
+<button class="b p" id="w" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="wt"></span></button></div>
 <script>
 (function(){
   var p=document.getElementById("p"),s=document.getElementById("s"),current=0;
@@ -225,6 +230,14 @@ option{background:#171717;color:#fff}
       return '<option value="'+x.id+'"'+(x.id===d.current?" selected":"")+">"+
         esc(x.label+" · "+x.title)+"</option>"}).join("");
     p.className="on";
+  });
+  // "Weiterschauen": the next episode of this season
+  var w=document.getElementById("w");
+  w.addEventListener("click",function(){window.webview.send("continue",{})});
+  window.webview.on("next",function(d){
+    if(!d){w.hidden=true;return}
+    document.getElementById("wt").textContent=(d.episode>1?"Weiterschauen":"Ansehen")+" · Folge "+d.episode;
+    w.hidden=false;
   });
   // End card: the next season with a countdown, or recommendations that close by themselves
   var c=document.getElementById("c"),timer=null;
@@ -265,6 +278,8 @@ option{background:#171717;color:#fff}
         view.setContent(() => HTML)
 
         let mediaId = 0
+        // A video is loaded: no "Weiterschauen" button while you watch
+        let playing = false
         // The end card of this page (see below), sent again to a new picker
         let card = null
         function push() {
@@ -273,6 +288,29 @@ option{background:#171717;color:#fff}
             catch (e) { console.warn("staffelwahl: could not load the seasons", e) }
             view.channel.send("seasons", data)
             view.channel.send("card", card)
+            view.channel.send("next", playing ? null : nextEpisodeOf(mediaId))
+        }
+
+        // The episode to watch next on this page: after your progress, if it is out already.
+        // From Seanime's copy of your list, no AniList request.
+        function nextEpisodeOf(id) {
+            if (!id) return null
+            let entry = null
+            try {
+                const col = JSON.parse(JSON.stringify($anilist.getAnimeCollection(false)))
+                ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) => {
+                    ;((list && list.entries) || []).forEach((e) => { if (e && e.media && e.media.id === id) entry = e })
+                })
+            }
+            catch (e) {
+                console.warn("anime-ui: could not read your list", e)
+            }
+            const media = (entry && entry.media) || ani.get(id, { stale: true }) || {}
+            if (media.status === "NOT_YET_RELEASED") return null
+            const next = ((entry && entry.progress) || 0) + 1
+            if (media.episodes && next > media.episodes) return null
+            if (media.nextAiringEpisode && next >= media.nextAiringEpisode.episode) return null
+            return { episode: next }
         }
 
         ctx.screen.onNavigate((e) => {
@@ -285,6 +323,10 @@ option{background:#171717;color:#fff}
         })
         // A new picker (page opened, Seanime reloaded) asks for its seasons
         view.channel.on("ready", push)
+        view.channel.on("continue", () => {
+            const n = nextEpisodeOf(mediaId)
+            if (n) play(mediaId, n.episode)
+        })
         view.channel.on("pick", (e) => {
             const id = e && parseInt(String(e.id), 10)
             if (id && id !== mediaId) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
@@ -309,8 +351,32 @@ option{background:#171717;color:#fff}
         // address changes, so on the same page the plugin goes over the home page first: it opens
         // the anime page without an id, Seanime goes home by itself, then the episode opens.
         // shortcut: the home page shows for a moment; a plugin API to open a view would remove it.
+        // A dark screen with a spinner hides the detour, until the video loads (at most 8 s).
+        // Seanime's own slot for floating plugin windows, over the whole app.
+        const COVER_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0c0c0c;color-scheme:dark}
+body{display:flex;align-items:center;justify-content:center}
+i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){i{animation-duration:2.4s}}
+</style></head><body><i role="status" aria-label="Folge wird geladen"></i></body></html>`
+        const cover = ctx.newWebview({ slot: "fixed", width: "100vw", height: "100vh", zIndex: 9999, hidden: true,
+            window: { frameless: true, defaultX: 0, defaultY: 0 } })
+        cover.setContent(() => COVER_HTML)
+        let coverToken = 0
+        function showCover() {
+            const token = ++coverToken
+            try { cover.show() } catch (e) {}
+            ctx.setTimeout(() => { if (coverToken === token) hideCover() }, 8000)
+        }
+        function hideCover() {
+            coverToken++
+            try { cover.hide() } catch (e) {}
+        }
+
         let pendingPlay = null
         function play(id, episode) {
+            showCover()
             pendingPlay = { id: String(id), tab: "onlinestream", episode: String(episode) }
             ctx.screen.navigateTo("/entry", {})
             // If Seanime doesn't go home by itself, open the episode anyway
@@ -435,6 +501,15 @@ option{background:#171717;color:#fff}
         try {
             vc.addEventListener("video-ended", () => {
                 try { onEnded() } catch (e) { console.warn("staffelwahl: end of episode", e) }
+            })
+            vc.addEventListener("video-loaded", () => {
+                hideCover()
+                playing = true
+                view.channel.send("next", null)
+            })
+            vc.addEventListener("video-terminated", () => {
+                playing = false
+                if (mediaId) view.channel.send("next", nextEpisodeOf(mediaId))
             })
         }
         catch (e) {
