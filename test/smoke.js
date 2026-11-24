@@ -24,6 +24,8 @@ global.$anilist = {
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
+let hook
+global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
     newWebview: (opts) => {
         assert.strictEqual(opts.slot, "before-anime-entry-episode-list")
@@ -37,6 +39,7 @@ const ctx = {
         setFullscreen: (v) => calls.push("fullscreen:" + v),
         terminate: () => calls.push("terminate"),
     },
+    setTimeout: () => {},
     screen: { onNavigate: (cb) => { onNav = cb }, loadCurrent: () => {}, navigateTo: (p, q) => navigated.push([p, q]) },
 }
 new Function(payload + "\ninit()")()
@@ -104,4 +107,15 @@ card = last("card")
 assert.deepStrictEqual(card.items.map((x) => x.id), [101, 103, 104, 105])
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
 assert.strictEqual(last("card"), null)
+// Home page: one entry per series, the season you are watching; other anime stay where they are
+const entry = (id, status) => ({ mediaId: id, media: { id: id, startDate: media[id] ? media[id].startDate : {} }, listData: { status: status } })
+const lc = {
+    lists: [{ entries: [entry(1, "COMPLETED"), entry(4, "CURRENT"), entry(3, "CURRENT")] }],
+    continueWatchingList: [{ baseAnime: { id: 3, startDate: { year: 2022 } } }, { baseAnime: { id: 1, startDate: { year: 2020 } } }],
+}
+let nextCalled = false
+hook({ libraryCollection: lc, next: () => { nextCalled = true } })
+assert.ok(nextCalled)
+assert.deepStrictEqual(lc.lists[0].entries.map((e) => e.mediaId), [3, 4])
+assert.deepStrictEqual(lc.continueWatchingList.map((e) => e.baseAnime.id), [1])
 console.log("smoke ok")

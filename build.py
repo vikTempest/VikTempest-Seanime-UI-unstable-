@@ -4,7 +4,7 @@ Usage: python3 build.py
 """
 import json
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
 def read(path):
@@ -14,7 +14,7 @@ def read(path):
 
 src = "\n".join(l for l in read("src/seasons.js").split("\n") if not l.startswith("/// <reference"))
 lib = "\n".join(l for l in read("src/anilist.js").strip().split("\n") if not l.startswith("//"))
-assert src.count("$vsAniLib()") == 1
+assert src.count("$vsAniLib()") == 2
 payload = src.replace("$vsAniLib()", lib)
 
 manifest = {

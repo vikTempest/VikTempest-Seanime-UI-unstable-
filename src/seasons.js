@@ -13,6 +13,104 @@
 // recommendations and closes by itself.
 
 function init() {
+
+    // ---- Home page: one card per series
+    // Seanime builds the home page from your list. This hook keeps one entry per series in every
+    // section (e.g. "Currently watching", "Completed") and in "Continue watching": the season you are
+    // watching, otherwise the latest one. It only changes what Seanime shows, AniList stays as it is.
+    // Hooks are compiled from their own source text, so everything they need is inside the function.
+    function mergeSeasons(e) {
+        try {
+            const lc = e.libraryCollection || e.streamCollection
+            if (lc) {
+                const ids = []
+                ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en && en.mediaId) ids.push(en.mediaId) }))
+                ;(lc.anime || []).forEach((m) => { if (m && m.id) ids.push(m.id) })
+                ;(lc.continueWatchingList || []).forEach((ep) => { if (ep && ep.baseAnime && ep.baseAnime.id) ids.push(ep.baseAnime.id) })
+
+                // PREQUEL/SEQUEL of every id from the cache, several rounds so seasons also connect
+                // through ones that aren't shown here. Seanime waits for this hook, so at most one
+                // AniList request; the rest is loaded in the background and merged next time.
+                const ani = $vsAniLib()
+                const rel = {}
+                let wanted = ids.slice(), requests = 1
+                for (let round = 0; round < 8 && wanted.length; round++) {
+                    const missing = wanted.filter((id) => !rel[id] && !ani.get(id, { full: true, stale: true }))
+                    if (missing.length && requests > 0) {
+                        requests--
+                        try { ani.fetch(missing, { maxRequests: 1, stale: true, interactive: true }) }
+                        catch (err) { console.warn("anime-ui: could not load relations", err) }
+                    }
+                    wanted.forEach((id) => {
+                        const n = !rel[id] && ani.get(id, { full: true, stale: true })
+                        if (n) rel[id] = (n.rel || []).filter((r) => r.mediaType !== "MANGA" && (r.type === "PREQUEL" || r.type === "SEQUEL")).map((r) => r.id)
+                    })
+                    const next = []
+                    wanted.forEach((id) => (rel[id] || []).forEach((o) => { if (!rel[o] && next.indexOf(o) === -1) next.push(o) }))
+                    wanted = next
+                }
+
+                // Ids connected through PREQUEL/SEQUEL are one series
+                const parent = {}
+                const find = (x) => { while (parent[x] !== undefined && parent[x] !== x) x = parent[x]; return x }
+                Object.keys(rel).forEach((k) => {
+                    const id = parseInt(k, 10)
+                    if (parent[id] === undefined) parent[id] = id
+                    rel[k].forEach((o) => {
+                        if (parent[o] === undefined) parent[o] = o
+                        const a = find(id), b = find(o)
+                        if (a !== b) parent[b] = a
+                    })
+                })
+
+                const dateKey = (m) => {
+                    const d = (m && m.startDate) || {}
+                    return d.year ? d.year * 10000 + (d.month || 12) * 100 + (d.day || 28) : 99999999
+                }
+                const WATCHING = { CURRENT: true, REPEATING: true, PAUSED: true }
+                // Lower wins: a season you are watching (earliest first), otherwise the latest one
+                const rank = (item, m) => {
+                    const ld = item && (item.listData || item.entryListData)
+                    return ld && WATCHING[ld.status] ? dateKey(m) : 1000000000 - dateKey(m)
+                }
+                // One item per series, at the place of the first one
+                const merge = (items, mediaOf, rankOf) => {
+                    const best = {}
+                    items.forEach((item, i) => {
+                        const m = mediaOf(item)
+                        if (!m || !m.id) return
+                        const root = find(m.id), k = rankOf(item, m), cur = best[root]
+                        if (!cur) best[root] = { i: i, k: k, pos: i }
+                        else if (k < cur.k) best[root] = { i: i, k: k, pos: cur.pos }
+                    })
+                    const at = {}
+                    Object.keys(best).forEach((r) => { at[best[r].pos] = best[r].i })
+                    const out = []
+                    items.forEach((item, i) => {
+                        const m = mediaOf(item)
+                        if (!m || !m.id) out.push(item)
+                        else if (at[i] !== undefined) out.push(items[at[i]])
+                    })
+                    return out
+                }
+
+                ;(lc.lists || []).forEach((list) => {
+                    if (list.entries && list.entries.length > 1) list.entries = merge(list.entries, (en) => en && en.media, rank)
+                })
+                if (lc.anime && lc.anime.length > 1) lc.anime = merge(lc.anime, (m) => m, () => 0)
+                // Continue watching: the earliest season with a next episode is the one you are on
+                if (lc.continueWatchingList && lc.continueWatchingList.length > 1) {
+                    lc.continueWatchingList = merge(lc.continueWatchingList, (ep) => ep && ep.baseAnime, (ep, m) => dateKey(m))
+                }
+            }
+        }
+        catch (err) {
+            console.error("anime-ui: merging seasons failed", err)
+        }
+        e.next()
+    }
+    $app.onAnimeLibraryCollection(mergeSeasons)
+    $app.onAnimeLibraryStreamCollection(mergeSeasons)
     $ui.register((ctx) => {
         const ani = $vsAniLib()
         // Formats that count as a season. Movies and OVAs are walked through (so a movie between two
@@ -290,5 +388,11 @@ option{background:#171717;color:#fff}
             if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
         })
         ctx.screen.loadCurrent()
+
+        // Your whole list with all relations in one request, at most once a day and a little after
+        // the start, so the home page can put the seasons of every series together
+        ctx.setTimeout(() => {
+            try { ani.warm() } catch (e) { console.warn("anime-ui: could not load your list", e) }
+        }, 20000)
     })
 }
