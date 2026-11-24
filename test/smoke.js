@@ -33,10 +33,6 @@ const appended = []
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
     newWebview: (opts) => {
-        if (opts.slot === "fixed") {
-            assert.ok(opts.hidden)
-            return { setContent: () => {}, show: () => calls.push("cover:on"), hide: () => calls.push("cover:off") }
-        }
         assert.strictEqual(opts.slot, "before-anime-entry-episode-list")
         return { setContent: (f) => assert(f().includes("webview.send(\"ready\"")), channel: {
             send: (ev, data) => sent.push([ev, data]), on: (ev, cb) => { handlers[ev] = cb } } }
@@ -54,7 +50,10 @@ const ctx = {
     toast: { success: () => {} },
     dom: {
         onReady: (cb) => { domReady = cb }, onMainTabReady: () => {},
-        queryOne: (sel) => Promise.resolve(sel === "body" ? { append: (el) => appended.push(el) } : null),
+        queryOne: (sel) => Promise.resolve(sel === "body" ? {
+            append: (el) => appended.push(el),
+            setAttribute: (k) => calls.push("cover:on"), removeAttribute: (k) => calls.push("cover:off"),
+        } : null),
         createElement: () => Promise.resolve({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v }, setText(x) { this.text = x } }),
     },
     screen: { onNavigate: (cb) => { onNav = cb }, loadCurrent: () => {}, navigateTo: (p, q) => navigated.push([p, q]) },
@@ -141,12 +140,16 @@ assert.strictEqual(tab.onEpisodeCollection({ mediaId: 1, episodeCollection: col 
 navigated.length = 0
 calls.length = 0
 tab.onSelectEpisode({ mediaId: 1, episodeNumber: 4 })
-assert.deepStrictEqual(navigated.pop(), ["/entry", {}])
-assert.deepStrictEqual(calls, ["cover:on"])
-onNav({ pathname: "/", searchParams: {} })
-assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
-videoEvents["video-loaded"]()
-assert.deepStrictEqual(calls, ["cover:on", "cover:off"])
+// The page is left only once the dark screen is up
+assert.strictEqual(navigated.length, 0)
+setTimeout(() => {
+    assert.strictEqual(calls[calls.length - 1], "cover:on")
+    assert.deepStrictEqual(navigated.pop(), ["/entry", {}])
+    onNav({ pathname: "/", searchParams: {} })
+    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
+    videoEvents["video-loaded"]()
+    setTimeout(() => assert.strictEqual(calls[calls.length - 1], "cover:off"), 0)
+}, 0)
 
 // Home page: one entry per series, the season you are watching; other anime stay where they are
 const entry = (id, status) => ({ mediaId: id, media: { id: id, startDate: media[id] ? media[id].startDate : {} }, listData: { status: status } })
@@ -164,5 +167,6 @@ domReady()
 setTimeout(() => {
     assert.strictEqual(appended.length, 1)
     assert.match(appended[0].text, /plugin-episode-tab-view\] \.UI-Carousel__root\{display:none\}/)
+    assert.match(appended[0].text, /body\[data-anime-ui-loading\]::after/)
     console.log("smoke ok")
 }, 0)

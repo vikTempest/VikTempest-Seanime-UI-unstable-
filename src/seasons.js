@@ -343,36 +343,35 @@ option{background:#171717;color:#fff}
         // address changes, so on the same page the plugin goes over the home page first: it opens
         // the anime page without an id, Seanime goes home by itself, then the episode opens.
         // shortcut: the home page shows for a moment; a plugin API to open a view would remove it.
-        // A dark screen with a spinner hides the detour, until the video loads (at most 8 s).
-        // Seanime's own slot for floating plugin windows, over the whole app.
-        const COVER_HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;background:#0c0c0c;color-scheme:dark}
-body{display:flex;align-items:center;justify-content:center}
-i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;animation:r .8s linear infinite}
-@keyframes r{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){i{animation-duration:2.4s}}
-</style></head><body><i role="status" aria-label="Folge wird geladen"></i></body></html>`
-        const cover = ctx.newWebview({ slot: "fixed", width: "100vw", height: "100vh", zIndex: 9999, hidden: true,
-            window: { frameless: true, defaultX: 0, defaultY: 0 } })
-        cover.setContent(() => COVER_HTML)
+        // A dark screen with a spinner hides the detour, until the video loads (at most 8 s): one
+        // attribute on <body>, drawn by the plugin's style sheet (see STYLE). No iframe, so it is
+        // there at once; an earlier floating webview loaded too late to hide anything.
         let coverToken = 0
         function showCover() {
             const token = ++coverToken
-            try { cover.show() } catch (e) {}
             ctx.setTimeout(() => { if (coverToken === token) hideCover() }, 8000)
+            return ctx.dom.queryOne("body").then((b) => { if (b && coverToken === token) b.setAttribute("data-anime-ui-loading", "1") })
         }
         function hideCover() {
             coverToken++
-            try { cover.hide() } catch (e) {}
+            ctx.dom.queryOne("body").then((b) => { if (b) b.removeAttribute("data-anime-ui-loading") }).catch(() => {})
         }
 
         let pendingPlay = null
         function play(id, episode) {
-            showCover()
-            pendingPlay = { id: String(id), tab: "onlinestream", episode: String(episode) }
-            ctx.screen.navigateTo("/entry", {})
-            // If Seanime doesn't go home by itself, open the episode anyway
-            ctx.setTimeout(() => { if (pendingPlay) playNow() }, 1500)
+            const q = { id: String(id), tab: "onlinestream", episode: String(episode) }
+            pendingPlay = q
+            let went = false
+            const go = () => {
+                if (went || pendingPlay !== q) return
+                went = true
+                ctx.screen.navigateTo("/entry", {})
+                // If Seanime doesn't go home by itself, open the episode anyway
+                ctx.setTimeout(() => { if (pendingPlay === q) playNow() }, 1500)
+            }
+            // Leave the page only once the dark screen is up (or after 300 ms anyway)
+            showCover().then(go, go)
+            ctx.setTimeout(go, 300)
         }
         function playNow() {
             const q = pendingPlay
@@ -382,7 +381,12 @@ i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.15
 
         // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.
         // Plain CSS on Seanime's own class names, put on the page once (again after a reload).
-        const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}"
+        const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}" +
+            "body[data-anime-ui-loading]::after{content:'';position:fixed;inset:0;z-index:2147483646;background:#0c0c0c}" +
+            "body[data-anime-ui-loading]::before{content:'';position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;" +
+            "box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;z-index:2147483647;" +
+            "animation:anime-ui-spin .8s linear infinite}" +
+            "@keyframes anime-ui-spin{to{transform:rotate(360deg)}}"
         function addStyle() {
             ctx.dom.queryOne("[data-anime-ui-style]").then((el) => {
                 if (el) return
