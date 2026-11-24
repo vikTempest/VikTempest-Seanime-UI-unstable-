@@ -153,20 +153,12 @@ function init() {
             return t.english || t.romaji || t.native || ("#" + n.id)
         }
 
-        // { current, seasons: [{ id, label, title }] }, or null when there is nothing to pick
+        // { current, seasons: [{ id, title }] }, or null when there is nothing to pick
         function seasonsFor(mediaId) {
             const seasons = franchise(mediaId).filter((n) => SEASON_FORMATS[n.format] || n.id === mediaId)
             if (seasons.length < 2 || !seasons.some((n) => n.id === mediaId)) return null
-            let number = 0
-            return {
-                current: mediaId,
-                seasons: seasons.map((n) => ({
-                    id: n.id,
-                    // A movie or OVA page that is part of the chain keeps its own entry, without a number
-                    label: SEASON_FORMATS[n.format] ? "Staffel " + (++number) : (n.format || "Extra"),
-                    title: titleOf(n),
-                })),
-            }
+            // Only the titles: they already say "Season 2", "Movie" and so on
+            return { current: mediaId, seasons: seasons.map((n) => ({ id: n.id, title: titleOf(n) })) }
         }
 
         // ---- The picker
@@ -178,9 +170,9 @@ html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;
 #p.on{display:block}
 #p:hover{background:rgba(255,255,255,.06)}
 #p:focus-within{background:rgba(255,255,255,.06);box-shadow:0 0 0 2px rgba(255,255,255,.55)}
-.h{display:flex;align-items:center;gap:6px;font-size:1.125rem;font-weight:600;line-height:1.3;white-space:nowrap}
+.h{display:flex;align-items:center;gap:6px;font-size:1.125rem;font-weight:600;line-height:1.3}
+#t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .h svg{flex:none;width:18px;height:18px;opacity:.75}
-.m{margin-top:2px;font-size:.875rem;color:rgba(255,255,255,.62);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px;border:0}
 option{background:#171717;color:#fff}
 #c{display:none;box-sizing:border-box;margin:4px 4px 12px;padding:16px;border-radius:16px;background:#141414;
@@ -213,7 +205,7 @@ option{background:#171717;color:#fff}
 <div id="c" role="region" aria-label="Wie geht es weiter" aria-live="polite"></div>
 <div id="r"><div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
-<div class="m" id="m"></div><select id="s" aria-label="Staffel wählen"></select></div>
+<select id="s" aria-label="Staffel wählen"></select></div>
 <button class="b p" id="w" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="wt"></span></button></div>
 <script>
 (function(){
@@ -224,11 +216,10 @@ option{background:#171717;color:#fff}
     if(!d||!d.seasons){p.className="";return}
     current=d.current;
     var cur=d.seasons.filter(function(x){return x.id===d.current})[0]||d.seasons[0];
-    document.getElementById("t").textContent=cur.label;
-    document.getElementById("m").textContent=cur.title;
+    document.getElementById("t").textContent=cur.title;
     s.innerHTML=d.seasons.map(function(x){
       return '<option value="'+x.id+'"'+(x.id===d.current?" selected":"")+">"+
-        esc(x.label+" · "+x.title)+"</option>"}).join("");
+        esc(x.title)+"</option>"}).join("");
     p.className="on";
   });
   // "Weiterschauen": the next episode of this season
@@ -250,7 +241,7 @@ option{background:#171717;color:#fff}
     stop();c.onmouseenter=c.onfocusin=null;
     if(!d){c.className="";c.innerHTML="";return}
     if(d.kind==="next"){
-      c.innerHTML='<div class="nx">'+img(d.cover)+'<div><div class="ct">'+esc(d.label)+': '+esc(d.title)+'</div>'+
+      c.innerHTML='<div class="nx">'+img(d.cover)+'<div><div class="cs">Nächste Staffel</div><div class="ct">'+esc(d.title)+'</div>'+
         '<div class="cs" id="cd"></div><div class="bt"><button class="b p" id="go">Jetzt ansehen</button>'+
         '<button class="b" id="no">Abbrechen</button></div></div></div>';
       function go(){stop();window.webview.send("go",{id:d.id})}
@@ -318,6 +309,7 @@ option{background:#171717;color:#fff}
             const id = e.pathname === "/entry" ? parseInt(String((e.searchParams || {}).id || ""), 10) || 0 : 0
             if (id === mediaId) return
             mediaId = id
+            playing = false
             card = null
             if (id) push()
         })
@@ -489,9 +481,7 @@ i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.15
                 return
             }
             if (next) {
-                const list = seasonsFor(next.id)
-                const entry = list && list.seasons.filter((x) => x.id === next.id)[0]
-                showCard({ kind: "next", id: next.id, label: entry ? entry.label : "Weiter", title: titleOf(next), cover: next.cover || "", seconds: 10 })
+                showCard({ kind: "next", id: next.id, title: titleOf(next), cover: next.cover || "", seconds: 10 })
                 return
             }
             const items = recommendations(media.id)
@@ -509,7 +499,8 @@ i{width:40px;height:40px;border-radius:50%;border:3px solid rgba(255,255,255,.15
             })
             vc.addEventListener("video-terminated", () => {
                 playing = false
-                if (mediaId) view.channel.send("next", nextEpisodeOf(mediaId))
+                // A moment later, so Seanime has counted the episode you just watched
+                ctx.setTimeout(() => { if (!playing && mediaId) view.channel.send("next", nextEpisodeOf(mediaId)) }, 3000)
             })
         }
         catch (e) {

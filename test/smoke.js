@@ -28,7 +28,7 @@ global.$anilist = {
 }
 global.$ui = { register: (fn) => { uiFn = fn } }
 let hook, tab, domReady
-const videoEvents = {}
+const videoEvents = {}, timers = []
 const appended = []
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
 const ctx = {
@@ -48,7 +48,7 @@ const ctx = {
         setFullscreen: (v) => calls.push("fullscreen:" + v),
         terminate: () => calls.push("terminate"),
     },
-    setTimeout: () => {},
+    setTimeout: (fn) => { timers.push(fn) },
     anime: { registerEntryEpisodeTab: (o) => { tab = o } },
     appSettings: { set: () => Promise.resolve() },
     toast: { success: () => {} },
@@ -65,7 +65,7 @@ uiFn(ctx)
 onNav({ pathname: "/entry", searchParams: { id: "3" } })
 let data = last("seasons")
 assert.strictEqual(data.current, 3)
-assert.deepStrictEqual(data.seasons.map((s) => s.label), ["Staffel 1", "Staffel 2"])
+assert.deepStrictEqual(data.seasons.map((s) => s.title), ["Show", "Show 2"])
 assert.ok(!("progress" in data.seasons[0]))
 
 // A new picker (page reload) gets the seasons again
@@ -83,6 +83,7 @@ assert.deepStrictEqual(last("next"), { episode: 6 })
 videoEvents["video-loaded"]()
 assert.strictEqual(last("next"), null)
 videoEvents["video-terminated"]()
+timers.pop()()
 assert.deepStrictEqual(last("next"), { episode: 6 })
 // Episode 8 isn't out yet: no button; not on the list: episode 1
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
@@ -90,7 +91,7 @@ assert.strictEqual(last("next"), null)
 
 // The movie page keeps its own entry; a page without other seasons hides the picker
 onNav({ pathname: "/entry", searchParams: { id: "2" } })
-assert.deepStrictEqual(last("seasons").seasons.map((s) => s.label), ["Staffel 1", "MOVIE", "Staffel 2"])
+assert.deepStrictEqual(last("seasons").seasons.map((s) => s.title), ["Show", "Show Movie", "Show 2"])
 media[4] = { id: 4, type: "ANIME", format: "TV", startDate: { year: 2023 }, title: { english: "Alone" }, relations: { edges: [] } }
 onNav({ pathname: "/entry", searchParams: { id: "4" } })
 assert.strictEqual(last("seasons"), null)
@@ -111,7 +112,7 @@ onNav({ pathname: "/entry", searchParams: { id: "1" } })
 info = { media: { id: 1, episodes: 12 }, episode: ep(12) }
 ended()
 let card = last("card")
-assert.deepStrictEqual([card.kind, card.id, card.label], ["next", 3, "Staffel 2"])
+assert.deepStrictEqual([card.kind, card.id, card.title], ["next", 3, "Show 2"])
 assert.ok(calls.includes("fullscreen:false"))
 handlers.go({ id: 3 })
 assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "3", tab: "onlinestream" }])
