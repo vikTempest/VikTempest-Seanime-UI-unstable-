@@ -1111,7 +1111,11 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
         let syncing = null, lastSync = 0
         function sync(force) {
             const token = settings().syncToken
-            if (!token || typeof fetch !== "function") return Promise.resolve(false)
+            if (!token) return Promise.resolve(false)
+            if (typeof fetch !== "function") {
+                $storage.set("ui:syncStatus", { t: Math.floor(Date.now() / 1000), err: "Seanime lässt die Extension nicht ins Internet." })
+                return Promise.resolve(false)
+            }
             if (syncing) return syncing
             if (!force && Date.now() - lastSync < 60000) return Promise.resolve(false)
             lastSync = Date.now()
