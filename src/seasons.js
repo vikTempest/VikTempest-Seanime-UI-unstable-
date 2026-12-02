@@ -925,13 +925,13 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
   transition:width .25s ease,background-color .15s ease}
 .d:hover span{background:rgba(255,255,255,.6)}
 .d[aria-current=true] span{width:36px;background:rgba(255,255,255,.3)}
-.d i{position:absolute;inset:0;width:0;background:#fff}
+.d i{position:absolute;inset:0;background:#fff;transform:scaleX(0);transform-origin:left}
 .d[aria-current=true] i{animation:fill 8s linear forwards}
 .hold .d i{animation-play-state:paused}
-@keyframes fill{to{width:100%}}
+@keyframes fill{to{transform:scaleX(1)}}
 @media (max-width:640px){#h{margin:4px 8px 8px;height:340px}.c{max-width:none;right:20px}p{-webkit-line-clamp:2;font-size:.875rem}
   .s::after{background:linear-gradient(0deg,rgba(10,10,10,.95) 0%,rgba(10,10,10,.6) 55%,rgba(10,10,10,.1) 100%)}}
-@media (prefers-reduced-motion:reduce){.s,.bg,.d span,.b{transition:none}.d[aria-current=true] i{animation:none;width:100%}}
+@media (prefers-reduced-motion:reduce){.s,.bg,.d span,.b{transition:none}.d[aria-current=true] i{animation:none;transform:none}}
 </style></head><body><div id="h" role="region" aria-roledescription="Karussell" aria-label="Für dich"></div><script>
 (function(){
   var h=document.getElementById("h"),S=[],i=0,timer=null,hold=false;

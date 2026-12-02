@@ -5,7 +5,7 @@ Usage: python3 build.py
 import base64
 import json
 
-VERSION = "0.7.10"
+VERSION = "0.7.11"
 ID = "viktempest-anime-ui-test"
 
 
