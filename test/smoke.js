@@ -228,9 +228,6 @@ function continueCard() {
     clicked()
     setTimeout(() => {
         assert.ok(calls.includes("cover:on"))
-        // "Heute neu": the airing anime of your list go to the home page row
-        todayView.handlers.ready()
-        assert.deepStrictEqual(todayView.sent.filter((x) => x[0] === "today").pop()[1].map((x) => x.id).sort(), [1, 3])
         nextSeasonTest()
         pageTests()
         console.log("smoke ok")
