@@ -580,7 +580,8 @@ option{background:#171717;color:#fff}
         themed.push(view)
 
         ctx.screen.onNavigate((e) => {
-            rawId = e.pathname === "/entry" ? String((e.searchParams || {}).id || "") : ""
+            onEntry = e.pathname === "/entry"
+            if (pendingPlay && !onEntry) playNow()
             const id = e.pathname === "/entry" ? parseInt(String((e.searchParams || {}).id || ""), 10) || 0 : 0
             if (id === mediaId) return
             mediaId = id
@@ -625,10 +626,10 @@ option{background:#171717;color:#fff}
             },
         })
 
-        // Seanime only picks the view (episode list, online streaming) when the anime id in the
-        // address changes. The id is read as text, so "0123" is a new id for the page but the same
-        // anime for Seanime's server: the plugin flips a leading zero and the page switches straight
-        // to online streaming at that episode, without leaving it (no detour over the home page).
+        // Seanime only picks the view (episode list, online streaming) when the anime page opens
+        // anew. On the same page the plugin steps out to its own small page (lighter than the home
+        // page) and right back into online streaming at that episode. (0.7.0 tried "0123" as id
+        // instead: the page switched, but the episode didn't load.)
         // A dark screen with a spinner covers the switch until the video loads (at most 8 s): one
         // attribute on <body>, drawn by the plugin's style sheet (see STYLE).
         let coverToken = 0
@@ -642,18 +643,26 @@ option{background:#171717;color:#fff}
             ctx.dom.queryOne("body").then((b) => { if (b) b.removeAttribute("data-anime-ui-loading") }).catch(() => {})
         }
 
-        let rawId = ""
+        let onEntry = false, pendingPlay = null
         function play(id, episode) {
-            const same = rawId && parseInt(rawId, 10) === id
-            const q = { id: same && rawId.charAt(0) !== "0" ? "0" + id : String(id), tab: "onlinestream", episode: String(episode) }
+            const q = { id: String(id), tab: "onlinestream", episode: String(episode) }
+            if (!onEntry) { ctx.screen.navigateTo("/entry", q); return }
+            pendingPlay = q
             let went = false
             const go = () => {
-                if (went) return
+                if (went || pendingPlay !== q) return
                 went = true
-                ctx.screen.navigateTo("/entry", q)
+                ctx.screen.navigateTo("/webview", { id: $EXT_ID })
+                // If the step out isn't reported, open the episode anyway
+                ctx.setTimeout(() => { if (pendingPlay === q) playNow() }, 1500)
             }
             showCover().then(go, go)
             ctx.setTimeout(go, 300)
+        }
+        function playNow() {
+            const q = pendingPlay
+            pendingPlay = null
+            if (q) ctx.screen.navigateTo("/entry", q)
         }
 
         // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.

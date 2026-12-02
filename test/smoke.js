@@ -165,7 +165,7 @@ card = last("card")
 assert.deepStrictEqual(card.items.map((x) => x.id), [101, 103, 104, 105])
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
 assert.strictEqual(last("card"), null)
-// "Folgen" tab: Seanime's list as it is; a click switches the same page to online streaming (id "01")
+// "Folgen" tab: Seanime's list as it is; a click steps out to the plugin's page and back into online streaming
 const col = { episodes: [1] }
 assert.strictEqual(tab.onEpisodeCollection({ mediaId: 1, episodeCollection: col }), col)
 navigated.length = 0
@@ -175,9 +175,10 @@ tab.onSelectEpisode({ mediaId: 1, episodeNumber: 4 })
 assert.strictEqual(navigated.length, 0)
 setTimeout(() => {
     assert.strictEqual(calls[calls.length - 1], "cover:on")
-    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "01", tab: "onlinestream", episode: "4" }])
-    // From "01" the next switch flips back to "1"
-    onNav({ pathname: "/entry", searchParams: { id: "01", tab: "onlinestream", episode: "4" } })
+    assert.deepStrictEqual(navigated.pop(), ["/webview", { id: "viktempest-anime-ui-test" }])
+    onNav({ pathname: "/webview", searchParams: { id: "viktempest-anime-ui-test" } })
+    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
+    // From another page (e.g. the history) it opens directly
     tab.onSelectEpisode({ mediaId: 1, episodeNumber: 5 })
     videoEvents["video-loaded"]()
     setTimeout(() => assert.strictEqual(calls[calls.length - 1], "cover:off"), 0)
