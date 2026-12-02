@@ -17,12 +17,13 @@ let onNav, handlers = {}, uiFn, ended, info = null
 const messages = [], calls = []
 const last = (ev) => { for (let i = sent.length - 1; i >= 0; i--) if (sent[i][0] === ev) return sent[i][1] }
 global.$store = { get: (k) => store[k], set: (k, v) => { store[k] = v } }
-global.$storage = { get: () => null, set: () => {} }
+const disk = {}
+global.$storage = { get: (k) => disk[k], set: (k, v) => { disk[k] = JSON.parse(JSON.stringify(v)) } }
 global.$anilist = {
     customQuery: (body) => ({ Page: { media: body.variables.ids.map((id) => media[id]) } }),
     getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
-        { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", nextAiringEpisode: { episode: 9 } } },
-        { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", nextAiringEpisode: { episode: 8 } } }] }] } }),
+        { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", startDate: { year: 2022 }, nextAiringEpisode: { episode: 9 } } },
+        { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", startDate: { year: 2020 }, nextAiringEpisode: { episode: 8 } } }] }] } }),
     getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
@@ -53,6 +54,7 @@ const ctx = {
         queryOne: (sel) => Promise.resolve(sel === "body" ? {
             append: (el) => appended.push(el),
             setAttribute: (k) => calls.push("cover:on"), removeAttribute: (k) => calls.push("cover:off"),
+            getComputedStyle: (k) => Promise.resolve(k === "--color-brand-500" ? " 220 38 38" : ""),
         } : null),
         createElement: () => Promise.resolve({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v }, setText(x) { this.text = x } }),
     },
@@ -67,6 +69,16 @@ assert.strictEqual(data.current, 3)
 assert.deepStrictEqual(data.seasons.map((s) => s.title), ["Show", "Show 2"])
 assert.ok(!("progress" in data.seasons[0]))
 
+// History: episodes seen to 80 % are kept; "Weiterschauen" goes on after them, even if AniList is behind
+info = { media: { id: 3 }, episode: { episodeNumber: 6, progressNumber: 6 } }
+videoEvents["video-completed"]()
+assert.deepStrictEqual(disk["ui:history"].map((x) => [x.m, x.e]), [[3, 6]])
+sent.length = 0
+handlers.history()
+let hist = last("history")
+assert.deepStrictEqual(hist.seasons.map((x) => [x.id, x.watched, x.total, x.eps.length]), [[1, 7, 12, 0], [3, 6, 12, 1]])
+info = null
+
 // A new picker (page reload) gets the seasons again
 sent.length = 0
 handlers.ready()
@@ -77,13 +89,15 @@ handlers.pick({ id: 1 })
 handlers.pick({ id: 3 })
 assert.deepStrictEqual(navigated, [["/entry", { id: "1", tab: "ext:viktempest-anime-ui-test" }]])
 
-// "Weiterschauen": episode 6 of season 2; nothing while a video is loaded
-assert.deepStrictEqual(last("next"), { episode: 6 })
+// "Weiterschauen": episode 7 of season 2 (6 is in the history); nothing while a video is loaded
+assert.deepStrictEqual(last("next"), { episode: 7 })
+// Theme colour from Seanime's brand colour, for the buttons
+setTimeout(() => assert.deepStrictEqual(last("theme"), { rgb: [220, 38, 38] }), 0)
 videoEvents["video-loaded"]()
 assert.strictEqual(last("next"), null)
 videoEvents["video-terminated"]()
 timers.pop()()
-assert.deepStrictEqual(last("next"), { episode: 6 })
+assert.deepStrictEqual(last("next"), { episode: 7 })
 // Episode 8 isn't out yet: no button; not on the list: episode 1
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
 assert.strictEqual(last("next"), null)
@@ -161,7 +175,18 @@ let nextCalled = false
 hook({ libraryCollection: lc, next: () => { nextCalled = true } })
 assert.ok(nextCalled)
 assert.deepStrictEqual(lc.lists[0].entries.map((e) => e.mediaId), [3, 4])
-assert.deepStrictEqual(lc.continueWatchingList.map((e) => e.baseAnime.id), [1])
+// Continue watching: season 1 is behind season 2, which you have started, so only season 2 stays
+assert.deepStrictEqual(lc.continueWatchingList.map((e) => e.baseAnime.id), [3])
+// Food Wars: season 2 completed, season 1 stuck at episode 5 -> gone; a rewatch stays
+const lc2 = { lists: [{ entries: [entry(3, "COMPLETED")] }],
+    continueWatchingList: [{ baseAnime: { id: 1, startDate: { year: 2020 } } }] }
+lc2.lists[0].entries[0].media.startDate = { year: 2022 }
+hook({ libraryCollection: lc2, next: () => {} })
+assert.deepStrictEqual(lc2.continueWatchingList, [])
+lc2.lists[0].entries.push(entry(1, "REPEATING"))
+lc2.continueWatchingList = [{ baseAnime: { id: 1, startDate: { year: 2020 } } }]
+hook({ libraryCollection: lc2, next: () => {} })
+assert.strictEqual(lc2.continueWatchingList.length, 1)
 // The carousel above the "Folgen" grid is hidden by one style element
 domReady()
 setTimeout(() => {
