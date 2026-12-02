@@ -152,7 +152,7 @@ function init() {
                     Object.keys(parent).forEach((k) => { const id = parseInt(k, 10), r = find(id); (byRoot[r] = byRoot[r] || []).push(id) })
                     const SEASON = { TV: true, TV_SHORT: true, ONA: true }
                     const OUT = { RELEASING: true, FINISHED: true }
-                    const extra = []
+                    const extra = [], newSeasons = []
                     Object.keys(byRoot).forEach((r) => {
                         if (has[r] || !furthest[r]) return
                         const ids = byRoot[r]
@@ -187,10 +187,13 @@ function init() {
                             delete ep.localFile
                             delete ep.fileMetadata
                             list.push(ep)
+                            newSeasons.push(n.id)
                             has[x.r] = true
                         })
                     }
 
+                    // The page side opens these on click instead of starting episode 1 (see boundCards)
+                    try { $store.set("ui:newSeasons", newSeasons) } catch (err) {}
                     // Newest first, after your own history; series without history keep Seanime's order
                     const order = list.map((ep, i) => ({ ep: ep, i: i, t: (ep && ep.baseAnime && lastSeen[find(ep.baseAnime.id)]) || 0 }))
                     order.sort((x, y) => (y.t - x.t) || (x.i - y.i))
@@ -449,7 +452,7 @@ option{background:#171717;color:#fff}
         }
 
         // ---- Settings, kept across updates
-        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true, syncToken: "" }
+        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true, banner: true, syncToken: "" }
         function settings() {
             let s = null
             try { s = $storage.get("ui:settings") } catch (e) {}
@@ -601,6 +604,7 @@ option{background:#171717;color:#fff}
             shouldShow: () => true,
             onEpisodeCollection: (e) => e.episodeCollection,
             onSelectEpisode: (e) => {
+                if (skipPlay && e && skipPlay.id === e.mediaId && Date.now() < skipPlay.until) { skipPlay = null; return }
                 if (e && e.mediaId && e.episodeNumber) play(e.mediaId, e.episodeNumber)
             },
         })
@@ -650,12 +654,20 @@ option{background:#171717;color:#fff}
         // at once. It has to let the tab start the episode: that also clears Seanime's "play next"
         // mark, which would otherwise start an episode on the next anime page you open.
         const boundCards = {}
+        let skipPlay = null
         try {
             ctx.dom.observe("[data-continue-watching-container] [data-episode-card]", (els) => {
                 ;(els || []).forEach((el) => {
                     if (!el || boundCards[el.id]) return
                     boundCards[el.id] = true
-                    el.addEventListener("click", () => showCover(3000))
+                    const id = parseInt((el.attributes || {})["data-media-id"], 10)
+                    el.addEventListener("click", () => {
+                        let fresh = []
+                        try { fresh = $store.get("ui:newSeasons") || [] } catch (err) {}
+                        // A "new season" card opens the series page; the episode doesn't start by itself
+                        if (fresh.indexOf(id) !== -1) skipPlay = { id: id, until: Date.now() + 5000 }
+                        else showCover(3000)
+                    })
                 })
             })
         }
@@ -838,6 +850,171 @@ option{background:#171717;color:#fff}
             const id = e && parseInt(String(e.id), 10)
             if (id) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
         })
+        // ---- Banner on the home page: new episodes from your list first, then what you are
+        // watching (latest first), then a few recommendations. A click opens the series page.
+        // Seanime's official spot below the home toolbar; Seanime's own banner is a theme setting.
+        const BANNER = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
+:root{--acc:255 255 255;--on:#000}
+html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;overflow:hidden;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#h{position:relative;margin:4px 16px 8px;height:clamp(280px,32vw,440px);border-radius:16px;overflow:hidden;background:#161616}
+#h.off{display:none}
+.s{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s}
+.s.on{opacity:1;visibility:visible}
+.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 30%;opacity:0;transition:opacity .4s ease}
+.bg.ok{opacity:1}
+.s::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(10,10,10,.92) 0%,rgba(10,10,10,.7) 38%,rgba(10,10,10,.1) 75%),
+  linear-gradient(0deg,rgba(10,10,10,.85) 0%,rgba(10,10,10,0) 45%)}
+.c{position:absolute;z-index:1;left:clamp(20px,4vw,48px);bottom:clamp(24px,4vw,44px);max-width:min(560px,62%)}
+.l{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.02em;background:rgb(var(--acc));color:var(--on)}
+.l.r{background:rgba(255,255,255,.16);color:#fff}
+h2{margin:12px 0 0;font-size:clamp(1.4rem,2.6vw,2.25rem);font-weight:800;line-height:1.1;letter-spacing:-.01em;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.m{margin-top:8px;font-size:.8125rem;color:rgba(255,255,255,.7)}
+p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pr{width:220px;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
+.pr i{display:block;height:100%;background:rgb(var(--acc))}
+.b{all:unset;box-sizing:border-box;margin-top:18px;min-height:44px;padding:0 22px;display:inline-flex;align-items:center;gap:8px;border-radius:10px;
+  font-size:.9375rem;font-weight:700;cursor:pointer;background:rgb(var(--acc));color:var(--on);transition:filter .15s ease}
+.b:hover{filter:brightness(1.12)}
+.b:focus-visible,.d:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.b svg{width:18px;height:18px}
+#d{position:absolute;z-index:2;right:20px;bottom:18px;display:flex;gap:6px}
+.d{all:unset;width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.35);cursor:pointer;transition:width .2s ease,background-color .2s ease}
+.d[aria-current=true]{width:22px;background:#fff}
+@media (max-width:640px){#h{margin:4px 8px 8px;height:340px}.c{max-width:none;right:20px}p{-webkit-line-clamp:2;font-size:.875rem}
+  .s::after{background:linear-gradient(0deg,rgba(10,10,10,.95) 0%,rgba(10,10,10,.6) 55%,rgba(10,10,10,.1) 100%)}}
+@media (prefers-reduced-motion:reduce){.s,.bg,.d,.b{transition:none}}
+</style></head><body><div id="h" role="region" aria-roledescription="Karussell" aria-label="Für dich"></div><script>
+(function(){
+  var h=document.getElementById("h"),S=[],i=0,timer=null,hold=false;
+  function esc(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  var PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  function show(n){if(!S.length)return;i=(n+S.length)%S.length;
+    Array.prototype.forEach.call(h.querySelectorAll(".s"),function(s,k){s.className="s"+(k===i?" on":"");s.setAttribute("aria-hidden",k!==i)});
+    Array.prototype.forEach.call(h.querySelectorAll(".d"),function(d,k){d.setAttribute("aria-current",k===i)})}
+  function tick(){clearInterval(timer);timer=setInterval(function(){if(!hold&&S.length>1)show(i+1)},8000)}
+  window.webview.on("banner",function(list){
+    S=list||[];if(!S.length){h.className="off";h.innerHTML="";return}
+    h.className="";
+    h.innerHTML=S.map(function(x,k){
+      return '<div class="s" data-id="'+x.id+'" role="group" aria-roledescription="Folie" aria-label="'+(k+1)+' von '+S.length+'">'+
+        (x.img?'<img class="bg" src="'+esc(x.img)+'" alt="" onload="this.className=\\'bg ok\\'">':"")+
+        '<div class="c"><span class="l'+(x.kind==="rec"?" r":"")+'">'+esc(x.label)+'</span><h2>'+esc(x.title)+'</h2>'+
+        (x.meta?'<div class="m">'+esc(x.meta)+"</div>":"")+(x.desc?"<p>"+esc(x.desc)+"</p>":"")+
+        (x.pct?'<div class="pr"><i style="width:'+x.pct+'%"></i></div>':"")+
+        '<button class="b" data-id="'+x.id+'" aria-label="'+esc(x.title)+' ansehen">'+PLAY+'Ansehen</button></div></div>'}).join("")+
+      (S.length>1?'<div id="d">'+S.map(function(x,k){return '<button class="d" data-k="'+k+'" aria-label="Folie '+(k+1)+': '+esc(x.title)+'"></button>'}).join("")+"</div>":"");
+    show(Math.min(i,S.length-1));tick();
+  });
+  h.addEventListener("click",function(ev){
+    var d=ev.target.closest(".d");if(d){show(+d.getAttribute("data-k"));tick();return}
+    var s=ev.target.closest("[data-id]");if(s)window.webview.send("open",{id:+s.getAttribute("data-id")})});
+  h.addEventListener("mouseenter",function(){hold=true});h.addEventListener("mouseleave",function(){hold=false});
+  h.addEventListener("focusin",function(){hold=true});h.addEventListener("focusout",function(){hold=false});
+  window.webview.on("theme",function(d){var r=document.documentElement.style;
+    if(!d){r.removeProperty("--acc");r.removeProperty("--on");return}
+    var c=d.rgb,l=(.299*c[0]+.587*c[1]+.114*c[2])/255;r.setProperty("--acc",c.join(" "));r.setProperty("--on",l>.6?"#000":"#fff")});
+  window.webview.send("ready",{});
+})();
+</script></body></html>`
+        const banner = ctx.newWebview({ slot: "after-home-screen-toolbar", fullWidth: true, autoHeight: true })
+        banner.setContent(() => BANNER)
+        themed.push(banner)
+
+        function plainText(html) {
+            const t = String(html || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim()
+            return t.length > 260 ? t.slice(0, 257).replace(/\s+\S*$/, "") + " …" : t
+        }
+        function slideOf(m, kind, label, pct) {
+            const c = m.coverImage || {}
+            const meta = [m.seasonYear, (m.genres || []).slice(0, 3).join(", "), m.meanScore ? m.meanScore + " %" : "",
+                m.episodes ? m.episodes + " Folgen" : ""].filter(Boolean).join(" · ")
+            return { id: m.id, kind: kind, label: label, title: titleOf(m), img: m.bannerImage || c.extraLarge || c.large || "",
+                meta: meta, desc: plainText(m.description), pct: pct || 0 }
+        }
+
+        // Recommendations from the series you watched last, once a day and at most 3 AniList requests
+        function recs() {
+            let r = null
+            try { r = $storage.get("ui:recs") } catch (e) {}
+            return (r && r.items) || []
+        }
+        function refreshRecs() {
+            let r = null
+            try { r = $storage.get("ui:recs") } catch (e) {}
+            if (r && Date.now() / 1000 - r.t < 20 * 3600) return false
+            const recent = []
+            history().sort((a, b) => b.t - a.t).forEach((x) => { if (x.k === "a" && recent.indexOf(x.m) === -1) recent.push(x.m) })
+            listEntryOf(0)
+            Object.keys(listCache || {}).forEach((k) => {
+                const e = listCache[k]
+                if (e && e.status === "CURRENT" && recent.indexOf(e.media.id) === -1) recent.push(e.media.id)
+            })
+            const count = {}, media = {}
+            recent.slice(0, 3).forEach((id) => {
+                try {
+                    const d = JSON.parse(JSON.stringify($anilist.getAnimeDetails(id)))
+                    ;((d && d.recommendations && d.recommendations.edges) || []).forEach((e) => {
+                        const m = e && e.node && e.node.mediaRecommendation
+                        if (!m || !m.id || m.isAdult || listEntryOf(m.id)) return
+                        count[m.id] = (count[m.id] || 0) + 1
+                        media[m.id] = m
+                    })
+                }
+                catch (e) { console.warn("anime-ui: recommendations", e) }
+            })
+            const items = Object.keys(media).sort((a, b) => count[b] - count[a]).slice(0, 8).map((k) => media[k])
+            $storage.set("ui:recs", { t: Math.floor(Date.now() / 1000), items: items })
+            return true
+        }
+
+        function bannerData() {
+            if (!settings().banner) return []
+            listEntryOf(0)
+            const now = Date.now() / 1000, out = [], seen = {}
+            const add = (slide) => { if (!seen[slide.id]) { seen[slide.id] = true; out.push(slide) } }
+            const watching = Object.keys(listCache || {}).map((k) => listCache[k])
+                .filter((e) => e && e.media && { CURRENT: 1, REPEATING: 1, PAUSED: 1 }[e.status])
+            // 1. A new episode came out in the last 3 days and you haven't seen it
+            watching.map((e) => {
+                const a = e.media.nextAiringEpisode
+                if (!a || !a.airingAt) return null
+                const ep = a.episode - 1, at = a.airingAt - 7 * 86400
+                if (ep < 1 || at > now || now - at > 3 * 86400 || watchedUpTo(e.media.id) >= ep) return null
+                return { e: e, at: at, ep: ep }
+            }).filter(Boolean).sort((x, y) => y.at - x.at).slice(0, 3)
+                .forEach((x) => add(slideOf(x.e.media, "new", "Neue Folge " + x.ep)))
+            // 2. What you are watching, latest first
+            const last = {}
+            history().forEach((x) => { if (x.k === "a" && !(last[x.m] >= x.t)) last[x.m] = x.t })
+            watching.sort((a, b) => (last[b.media.id] || b.updatedAt || 0) - (last[a.media.id] || a.updatedAt || 0))
+            let watch = 0
+            watching.forEach((e) => {
+                if (watch >= 3) return
+                const n = nextEpisodeOf(e.media.id)
+                if (!n || seen[e.media.id]) return
+                const total = e.media.episodes || 0, done = watchedUpTo(e.media.id)
+                add(slideOf(e.media, "watch", "Weiterschauen · Folge " + n.episode, total ? Math.round(done * 100 / total) : 0))
+                watch++
+            })
+            // 3. Fill up with recommendations
+            recs().forEach((m) => { if (out.length < 7 && !listEntryOf(m.id)) add(slideOf(m, "rec", "Für dich")) })
+            return out.slice(0, 7)
+        }
+        function sendBanner() {
+            try { banner.channel.send("banner", bannerData()) } catch (e) { console.warn("anime-ui: banner", e) }
+        }
+        banner.channel.on("ready", () => {
+            sendBanner()
+            sendTheme()
+            ctx.setTimeout(() => { try { if (refreshRecs()) sendBanner() } catch (e) { console.warn("anime-ui: recommendations", e) } }, 1500)
+        })
+        banner.channel.on("open", (e) => {
+            const id = e && parseInt(String(e.id), 10)
+            if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
+        })
+
         // ---- The plugin's own page (left sidebar): history of anime, manga and seasons, and settings
         const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
 :root{--acc:255 255 255;--on:#000;--line:rgba(255,255,255,.08);--mut:rgba(255,255,255,.62)}
@@ -983,6 +1160,7 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
     ["episodesTab","Mit der Folgenliste öffnen","Anime-Seiten zeigen zuerst die Folgen. Aus: Seanime entscheidet selbst."],
     ["countdown","Nächste Staffel starten","Nach der letzten Folge einer Staffel.",[[0,"Nur fragen"],[5,"nach 5 s"],[10,"nach 10 s"],[15,"nach 15 s"],[20,"nach 20 s"]]],
     ["recs","Empfehlungen am Ende","Nach der letzten Staffel ein paar ähnliche Anime zeigen."],
+    ["banner","Banner auf der Startseite","Neue Folgen, was du schaust und Empfehlungen. Seanimes eigenen Banner kannst du unter Einstellungen → User Interface ausschalten."],
     ["themeButtons","Knöpfe in der Theme-Farbe","Aus: weiße Knöpfe."]];
   function settings(){
     var s=D.settings;$("set").innerHTML=SET.map(function(r){var v=s[r[0]],c;

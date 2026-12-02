@@ -35,13 +35,13 @@ const appended = []
 let progressHook
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {}, onPreUpdateEntryProgress: (cb) => { progressHook = cb } }
 let pageView
-let observed, todayView
+let observed, bannerView
 const ctx = {
     newWebview: (opts) => {
         if (opts.slot === "after-home-screen-toolbar") {
-            todayView = { sent: [], handlers: {} }
-            return { setContent: (f) => assert(f().includes("Heute")), channel: {
-                send: (ev, data) => todayView.sent.push([ev, data]), on: (ev, cb) => { todayView.handlers[ev] = cb } } }
+            bannerView = { sent: [], handlers: {} }
+            return { setContent: (f) => assert(f().includes("Karussell")), channel: {
+                send: (ev, data) => bannerView.sent.push([ev, data]), on: (ev, cb) => { bannerView.handlers[ev] = cb } } }
         }
         if (opts.slot === "screen") {
             assert.strictEqual(opts.sidebar.label, "VikTempest")
@@ -228,6 +228,15 @@ function continueCard() {
     clicked()
     setTimeout(() => {
         assert.ok(calls.includes("cover:on"))
+        // Banner: what you watch first, recommendations (not on your list, no adult ones) fill up
+        bannerView.handlers.ready()
+        timers.pop()()
+        const slides = bannerView.sent.filter((x) => x[0] === "banner").pop()[1]
+        assert.ok(slides.length >= 4 && slides.length <= 7)
+        assert.deepStrictEqual(slides.filter((x) => x.kind === "rec").map((x) => x.id), [101, 103, 104, 105])
+        assert.ok(slides.every((x) => x.id && x.title && x.label))
+        bannerView.handlers.open({ id: 101 })
+        assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "101" }])
         nextSeasonTest()
         pageTests()
         console.log("smoke ok")
@@ -335,5 +344,16 @@ function nextSeasonTest() {
     const added = lc.continueWatchingList[0]
     assert.strictEqual(added.baseAnime.title.english, "Show 2")
     assert.ok(!("localFile" in added))
-    // Not twice: once season 2 is on the list as watching, nothing is added
+    // Clicking that card opens the series page: Seanime's automatic start of episode 1 is skipped
+    assert.deepStrictEqual(store["ui:newSeasons"], [3])
+    let click
+    observed[1]([{ id: "c2", attributes: { "data-media-id": "3" }, addEventListener: (ev, cb) => { click = cb } }])
+    click()
+    const before = navigated.length
+    tab.onSelectEpisode({ mediaId: 3, episodeNumber: 1 })
+    assert.strictEqual(navigated.length, before)
+    // A click in the episode list afterwards plays as usual
+    tab.onSelectEpisode({ mediaId: 3, episodeNumber: 1 })
+    assert.strictEqual(navigated.length, before + 1)
+    navigated.pop()
 }
