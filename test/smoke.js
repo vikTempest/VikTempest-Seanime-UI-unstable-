@@ -98,6 +98,25 @@ videoEvents["video-loaded"]()
 videoEvents["video-paused"]({ currentTime: 60, duration: 1400 })
 assert.strictEqual(disk["ui:history"].length, 1)
 videoEvents["video-terminated"]()
+// Watching with Seanime's "auto next": the next episode starts without a "loaded" event the plugin
+// can rely on; the new playback id in the status events starts counting for it
+{
+    const realNow = Date.now
+    let clock = realNow()
+    Date.now = () => clock
+    const watch = (id, secs) => { for (let k = 0; k < secs; k++) { clock += 1000; videoEvents["video-status"]({ playbackId: id, currentTime: k, duration: 1400, paused: false }) } }
+    info = { id: "p8", media: { id: 4, title: { english: "Alone" } }, episode: { episodeNumber: 8, progressNumber: 8 } }
+    videoEvents["video-loaded"]({ state: { playbackInfo: info } })
+    watch("p8", 200)
+    info = { id: "p9", media: { id: 4, title: { english: "Alone" } }, episode: { episodeNumber: 9, progressNumber: 9 } }
+    watch("p9", 100)
+    assert.deepStrictEqual(disk["ui:history"].filter((x) => x.m === 4).map((x) => x.e), [8])
+    watch("p9", 100)
+    assert.deepStrictEqual(disk["ui:history"].filter((x) => x.m === 4).map((x) => x.e), [8, 9])
+    Date.now = realNow
+    disk["ui:history"] = disk["ui:history"].filter((x) => x.m !== 4)
+    videoEvents["video-terminated"]()
+}
 info = null
 
 // A new picker (page reload) gets the seasons again

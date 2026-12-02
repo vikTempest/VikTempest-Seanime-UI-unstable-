@@ -807,11 +807,24 @@ option{background:#171717;color:#fff}
             // 80 % seen: into the history
             // History: an episode goes in once you have really watched it for a few minutes (setting,
             // 3 by default; skipping to the middle doesn't count), then its position is kept up to date
-            let seen = 0, lastTick = 0, lastSave = 0
+            // What plays is taken from the player's own "loaded" event and checked against the id in
+            // every status event: with Seanime's "auto next" the next episode can start without the
+            // plugin asking, and asking the player afterwards could still name the old episode.
+            let seen = 0, lastTick = 0, lastSave = 0, current = null, currentId = "", savedOnce = ""
+            function playbackNow() {
+                try { return JSON.parse(JSON.stringify(vc.getCurrentPlaybackInfo() || null)) } catch (e) { return null }
+            }
+            function startPlayback(info) {
+                current = info
+                currentId = (info && info.id) || ""
+                seen = 0
+                lastTick = 0
+                lastSave = 0
+            }
             function note(pos, dur, done) {
                 const min = settings().minMinutes * 60
                 if (!done && seen < min) return
-                const info = JSON.parse(JSON.stringify(vc.getCurrentPlaybackInfo() || null))
+                const info = current || playbackNow()
                 const media = info && info.media, ep = info && info.episode
                 const num = ep && (ep.progressNumber || ep.episodeNumber)
                 if (!media || !media.id || !num) return
@@ -820,9 +833,15 @@ option{background:#171717;color:#fff}
                     p: Math.floor(pos || 0), d: Math.floor(dur || 0), c: done || (dur && pos / dur >= 0.8) ? 1 : 0,
                     im: meta.image || "", et: ep.episodeTitle || "" }))
                 lastSave = Date.now()
+                if (savedOnce !== media.id + ":" + num) {
+                    savedOnce = media.id + ":" + num
+                    console.log("anime-ui: Verlauf: " + animeInfo(media).ti + ", Folge " + num)
+                }
             }
             const safely = (fn) => (ev) => { try { fn(ev || {}) } catch (e) { console.warn("anime-ui: history", e) } }
             vc.addEventListener("video-status", safely((ev) => {
+                // Another episode started (auto next): start counting again for it
+                if (ev.playbackId && ev.playbackId !== currentId) { startPlayback(playbackNow()); currentId = ev.playbackId }
                 const now = Date.now()
                 if (!ev.paused && lastTick) seen += Math.min(5, (now - lastTick) / 1000)
                 lastTick = ev.paused ? 0 : now
@@ -830,10 +849,10 @@ option{background:#171717;color:#fff}
             }))
             vc.addEventListener("video-paused", safely((ev) => { lastTick = 0; note(ev.currentTime, ev.duration, false) }))
             vc.addEventListener("video-completed", safely((ev) => note(ev.currentTime, ev.duration, true)))
-            vc.addEventListener("video-loaded", () => {
-                seen = 0
-                lastTick = 0
-                lastSave = 0
+            vc.addEventListener("video-loaded", (ev) => {
+                let info = null
+                try { info = JSON.parse(JSON.stringify((ev && ev.state && ev.state.playbackInfo) || null)) } catch (e) {}
+                startPlayback(info || playbackNow())
                 hideCover()
                 playing = true
                 view.channel.send("next", null)
