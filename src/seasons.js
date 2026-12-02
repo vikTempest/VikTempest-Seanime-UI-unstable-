@@ -111,7 +111,7 @@ function init() {
                 // season 3 stuck at episode 5 goes). A rewatch (REPEATING) always stays.
                 const cw = lc.continueWatchingList
                 if (cw && cw.length) {
-                    const furthest = {}, status = {}, listMedia = {}, lastSeen = {}, doneAt = {}
+                    const furthest = {}, status = {}, listMedia = {}, lastSeen = {}, doneAt = {}, touched = {}
                     const recent = Date.now() / 1000 - 60 * 86400
                     const note = (m, ld) => {
                         if (!m || !m.id || !ld || !(m.startDate && m.startDate.year)) return
@@ -127,6 +127,11 @@ function init() {
                             note(en.media, en)
                             const c = en.completedAt
                             if (c && c.year) doneAt[en.media.id] = Date.UTC(c.year, (c.month || 1) - 1, c.day || 1) / 1000
+                            // AniList's last progress change: catches episodes our own history missed
+                            if (en.updatedAt && { CURRENT: 1, REPEATING: 1, PAUSED: 1 }[en.status]) {
+                                const r = find(en.media.id)
+                                if (!(touched[r] >= en.updatedAt)) touched[r] = en.updatedAt
+                            }
                         }))
                     ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en) note(en.media, en.listData) }))
                     // The plugin's own history counts too: a season you have watched in is started.
@@ -205,7 +210,10 @@ function init() {
                     // The page side opens these on click instead of starting episode 1 (see boundCards)
                     try { $store.set("ui:newSeasons", newSeasons) } catch (err) {}
                     // Newest first, after your own history; series without history keep Seanime's order
-                    const order = list.map((ep, i) => ({ ep: ep, i: i, t: (ep && ep.baseAnime && lastSeen[find(ep.baseAnime.id)]) || 0 }))
+                    const order = list.map((ep, i) => {
+                        const r = ep && ep.baseAnime && find(ep.baseAnime.id)
+                        return { ep: ep, i: i, t: r ? Math.max(lastSeen[r] || 0, touched[r] || 0) : 0 }
+                    })
                     order.sort((x, y) => (y.t - x.t) || (x.i - y.i))
                     lc.continueWatchingList = order.map((x) => x.ep)
                 }
@@ -691,7 +699,8 @@ option{background:#171717;color:#fff}
             "body[data-anime-ui-banner] [data-home-screen]>.__header{display:none!important}" +
             // Our banner takes the header's place: home becomes a column so it can move above the toolbar and other plugins.
             "body[data-anime-ui-banner] [data-home-screen]:has(>[data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]){display:flex!important;flex-direction:column}" +
-            "body[data-anime-ui-banner] [data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]{order:-1}" +
+            "body[data-anime-ui-banner] [data-home-screen]>*{order:0!important}" +
+            "body[data-anime-ui-banner] [data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]{order:-1!important}" +
             "body[data-anime-ui-banner] [data-home-screen] [data-home-toolbar-container]{margin-top:0!important;margin-bottom:0!important}" +
             "body[data-anime-ui-loading]::after{content:'';position:fixed;inset:0;z-index:2147483646;background:#0c0c0c}" +
             "body[data-anime-ui-loading]::before{content:'';position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;" +

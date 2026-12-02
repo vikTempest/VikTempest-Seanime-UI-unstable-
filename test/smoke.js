@@ -229,6 +229,17 @@ lc2.lists[0].entries.push(entry(1, "REPEATING"))
 lc2.continueWatchingList = [{ baseAnime: { id: 1, startDate: { year: 2020 } } }]
 hook({ libraryCollection: lc2, next: () => {} })
 assert.strictEqual(lc2.continueWatchingList.length, 1)
+// Continue watching order: AniList's last update counts when our own history has nothing newer
+{
+    const keep = $anilist.getAnimeCollection
+    $anilist.getAnimeCollection = () => ({ MediaListCollection: { lists: [{ entries: [
+        { status: "CURRENT", progress: 2, updatedAt: 100, media: { id: 500, startDate: { year: 2024 } } },
+        { status: "CURRENT", progress: 2, updatedAt: 9e9, media: { id: 501, startDate: { year: 2024 } } }] }] } })
+    const lc3 = { lists: [], continueWatchingList: [500, 501].map((id) => ({ baseAnime: { id: id, startDate: { year: 2024 } } })) }
+    hook({ libraryCollection: lc3, next: () => {} })
+    $anilist.getAnimeCollection = keep
+    assert.deepStrictEqual(lc3.continueWatchingList.map((e) => e.baseAnime.id), [501, 500])
+}
 // The carousel above the "Folgen" grid is hidden by one style element
 domReady()
 setTimeout(() => {
