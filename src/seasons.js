@@ -442,7 +442,7 @@ option{background:#171717;color:#fff}
         }
 
         // ---- Settings, kept across updates
-        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true }
+        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true, syncToken: "" }
         function settings() {
             let s = null
             try { s = $storage.get("ui:settings") } catch (e) {}
@@ -563,7 +563,9 @@ option{background:#171717;color:#fff}
                 anime: h.filter((x) => x.k === "a").slice(0, 300).map(pick),
                 manga: h.filter((x) => x.k === "m").slice(0, 300).map(pick),
                 seasons: series.slice(0, 100),
-                settings: settings(),
+                // The sync key stays on the server, the page only learns whether it is set
+                settings: Object.assign(settings(), { syncToken: "" }),
+                sync: Object.assign({ on: !!settings().syncToken }, $storage.get("ui:syncStatus") || {}),
             }
         }
 
@@ -818,6 +820,7 @@ option{background:#171717;color:#fff}
                 view.channel.send("next", null)
             })
             vc.addEventListener("video-terminated", () => {
+                ctx.setTimeout(() => sync(true), 4000)
                 playing = false
                 // A moment later, so Seanime has counted the episode you just watched
                 ctx.setTimeout(() => { if (!playing && mediaId) view.channel.send("next", nextEpisodeOf(mediaId)) }, 3000)
@@ -913,6 +916,14 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
 .b{all:unset;box-sizing:border-box;min-height:40px;padding:0 16px;display:inline-flex;align-items:center;border-radius:10px;
   font-size:.875rem;font-weight:600;cursor:pointer;background:rgba(255,255,255,.1)}
 .b:hover{background:rgba(255,255,255,.16)}
+.sy{padding:20px 0;border-bottom:1px solid var(--line)}
+.sy>b{display:block;font-weight:600;font-size:.9375rem}
+.sy small{display:block;margin-top:4px;font-size:.8125rem;color:var(--mut);line-height:1.5}
+.sy ol{margin:12px 0 8px;padding-left:20px;font-size:.875rem;line-height:1.6}
+.sy p{margin:10px 0 0;font-size:.8125rem}
+.ok{color:#86efac}.er{color:#fca5a5}
+.bt{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.bt .q{max-width:none}
 .b.d{background:#b91c1c}
 .b.d:hover{background:#dc2626}
 [hidden]{display:none!important}
@@ -982,7 +993,21 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
       if(r[3])c='<select data-s="'+r[0]+'" aria-label="'+esc(r[1])+'">'+r[3].map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===String(v)?" selected":"")+">"+o[1]+"</option>"}).join("")+"</select>";
       else c='<button class="sw" role="switch" data-s="'+r[0]+'" aria-checked="'+(!!v)+'" aria-label="'+esc(r[1])+'"></button>';
       return '<div class="row"><div><b>'+r[1]+"</b>"+(r[2]?"<small>"+r[2]+"</small>":"")+"</div>"+c+"</div>"}).join("")+
-      '<div class="row"><div><b>Verlauf löschen</b><small>Entfernt alle Folgen und Kapitel aus dem Verlauf. AniList bleibt, wie es ist.</small></div><span id="clr"><button class="b" data-a="ask">Löschen…</button></span></div>'}
+      '<div class="row"><div><b>Verlauf löschen</b><small>Entfernt alle Folgen und Kapitel aus dem Verlauf. AniList bleibt, wie es ist.</small></div><span id="clr"><button class="b" data-a="ask">Löschen…</button></span></div>'+sync()}
+  // Sync between devices: explained step by step, the key is only typed in, never shown again
+  function sync(){
+    var y=D.sync||{},st=y.t?(y.err?'<p class="er">Fehler: '+esc(y.err)+"</p>":'<p class="ok">Abgeglichen '+when(y.t)+"</p>"):"";
+    return '<div class="sy"><b>Geräte abgleichen</b><small>Damit dein Verlauf auf allen Geräten gleich ist, auch wenn jedes Gerät sein eigenes Seanime hat. '+
+      'Öffnest du Seanime auf dem Handy über deinen PC, brauchst du das nicht: dann ist es schon derselbe Verlauf.</small>'+
+      (y.on?'<p class="ok">Verbunden. Der Verlauf wird alle 5 Minuten und nach jeder Folge abgeglichen.</p>'+st+
+        '<div class="bt"><button class="b" data-a="syncnow">Jetzt abgleichen</button><button class="b" data-a="disconnect">Trennen</button></div>'
+      :'<ol><li>Auf <b>github.com</b> einloggen (kostenloses Konto reicht).</li>'+
+        '<li>Öffne <b>github.com/settings/tokens</b>, dann „Generate new token (classic)“.</li>'+
+        '<li>Name z. B. „Seanime“, Ablauf „No expiration“, nur das Häkchen bei <b>gist</b> setzen, unten „Generate token“.</li>'+
+        '<li>Den Schlüssel (beginnt mit ghp_) kopieren und hier einfügen. Auf jedem Gerät denselben.</li></ol>'+
+        '<small>Dein Verlauf liegt dann in einem privaten Gist in deinem GitHub-Konto. Der Schlüssel kann nur Gists bearbeiten, sonst nichts, und bleibt auf deinem Seanime.</small>'+st+
+        '<div class="bt"><input class="q" id="tok" type="password" autocomplete="off" placeholder="ghp_…" aria-label="GitHub-Schlüssel">'+
+        '<button class="b" data-a="connect">Verbinden</button></div>')+"</div>"}
   document.addEventListener("click",function(ev){
     var t=ev.target.closest("[data-p],[data-k][role=tab],[data-v],[data-a],[role=switch]");if(!t)return;
     if(t.hasAttribute("data-p")){var p=t.getAttribute("data-p");sel(".top","data-p",p);$("ph").hidden=p!=="h";$("ps").hidden=p!=="s";if(p==="s"&&D)settings();return}
@@ -993,6 +1018,9 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
     if(a==="ask"){$("clr").innerHTML='<button class="b d" data-a="clear">Wirklich löschen</button> <button class="b" data-a="keep">Abbrechen</button>';return}
     if(a==="keep"){settings();return}
     if(a==="clear"){window.webview.send("clear",{});return}
+    if(a==="connect"){var v=$("tok").value.trim();if(v){t.textContent="Verbinde…";window.webview.send("set",{key:"syncToken",value:v})}return}
+    if(a==="disconnect"){window.webview.send("set",{key:"syncToken",value:""});return}
+    if(a==="syncnow"){t.textContent="Gleiche ab…";window.webview.send("sync",{});return}
     if(a==="remove"){var it=t.closest(".it");if(it)it.remove()}
     window.webview.send(a,d)});
   document.addEventListener("change",function(ev){var t=ev.target;if(!t.hasAttribute("data-s"))return;
@@ -1014,7 +1042,8 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
             try { page.channel.send("data", pageData()) }
             catch (e) { console.warn("anime-ui: could not build the history page", e) }
         }
-        page.channel.on("ready", () => { sendPage(); sendTheme() })
+        page.channel.on("ready", () => { sendPage(); sendTheme(); sync(false).then((changed) => { if (changed) sendPage() }) })
+        page.channel.on("sync", () => { sync(true).then(sendPage) })
         page.channel.on("play", (e) => { if (e && e.m && e.e) play(e.m, e.e) })
         page.channel.on("open", (e) => {
             if (!e || !e.m) return
@@ -1024,9 +1053,11 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
         page.channel.on("remove", (e) => {
             if (!e) return
             saveHistory(history().filter((x) => !(x.k === e.k && x.m === e.m && x.e === e.e)))
+            forget(e.k + ":" + e.m + ":" + e.e)
         })
         page.channel.on("clear", () => {
             saveHistory([])
+            forget("*")
             sendPage()
             ctx.toast.success("Verlauf gelöscht.")
         })
@@ -1036,11 +1067,102 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
             s[e.key] = e.value
             $storage.set("ui:settings", s)
             if (e.key === "themeButtons") sendTheme()
+            if (e.key === "syncToken") {
+                $storage.set("ui:syncGist", "")
+                $storage.set("ui:syncStatus", null)
+                if (e.value) sync(true).then(sendPage)
+                else sendPage()
+            }
             if (e.key === "episodesTab") {
                 Promise.resolve(ctx.appSettings.set("library.defaultPlaybackSource", e.value ? EPISODES_TAB : ""))
                     .catch((err) => console.warn("anime-ui: could not change the default episode source", err))
             }
         })
+
+        // ---- Sync between devices that each run their own Seanime: the history goes into a private
+        // GitHub Gist of the user (key from the settings, same key on every device). Merged both ways:
+        // per episode the newest entry wins, "finished" stays finished, removed entries stay removed.
+        const GIST_FILE = "viktempest-verlauf.json", GIST_DESC = "VikTempest Verlauf (Seanime)"
+        const keyOf = (x) => x.k + ":" + x.m + ":" + x.e
+        function removed() {
+            try { return $storage.get("ui:removed") || {} } catch (e) { return {} }
+        }
+        function forget(key) {
+            const r = removed()
+            r[key] = Math.floor(Date.now() / 1000)
+            $storage.set("ui:removed", r)
+        }
+        // shortcut: whole history in one file (about 400 KB at 1500 entries), fine below Gist's 1 MB
+        function mergeHistory(a, b, ra, rb) {
+            const rm = Object.assign({}, ra)
+            Object.keys(rb || {}).forEach((k) => { if (!(rm[k] >= rb[k])) rm[k] = rb[k] })
+            const by = {}
+            a.concat(b || []).forEach((x) => {
+                if (!x || !x.k) return
+                const k = keyOf(x), cur = by[k]
+                if (!cur) by[k] = x
+                else by[k] = Object.assign({}, x.t >= cur.t ? x : cur, { c: x.c || cur.c ? 1 : 0 })
+            })
+            const all = Object.keys(by).map((k) => by[k])
+                .filter((x) => !(rm[keyOf(x)] >= x.t) && !(rm["*"] >= x.t))
+                .sort((x, y) => x.t - y.t)
+            return { history: all.slice(-1500), removed: rm }
+        }
+        let syncing = null, lastSync = 0
+        function sync(force) {
+            const token = settings().syncToken
+            if (!token || typeof fetch !== "function") return Promise.resolve(false)
+            if (syncing) return syncing
+            if (!force && Date.now() - lastSync < 60000) return Promise.resolve(false)
+            lastSync = Date.now()
+            const gh = (path, method, body) => fetch("https://api.github.com" + path, {
+                method: method || "GET", body: body ? JSON.stringify(body) : undefined,
+                headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+            }).then((r) => {
+                if (r.status === 401) throw new Error("Der Schlüssel stimmt nicht oder ist abgelaufen.")
+                if (r.status === 403 || r.status === 404) throw new Error("Der Schlüssel darf keine Gists bearbeiten (Häkchen bei „gist“ fehlt?).")
+                if (!r.ok) throw new Error("GitHub antwortet nicht (" + r.status + ").")
+                return r.json()
+            })
+            const findGist = () => {
+                const id = $storage.get("ui:syncGist")
+                if (id) return Promise.resolve(id)
+                return gh("/gists?per_page=100").then((list) => {
+                    const g = (list || []).filter((x) => x && x.description === GIST_DESC && x.files && x.files[GIST_FILE])[0]
+                    if (g) return g.id
+                    return gh("/gists", "POST", { description: GIST_DESC, public: false,
+                        files: { [GIST_FILE]: { content: JSON.stringify({ history: [], removed: {} }) } } }).then((n) => n.id)
+                }).then((gid) => { $storage.set("ui:syncGist", gid); return gid })
+            }
+            syncing = findGist().then((gid) => gh("/gists/" + gid).then((g) => {
+                const f = g.files && g.files[GIST_FILE]
+                if (f && f.truncated && f.raw_url) return fetch(f.raw_url).then((r) => r.text()).then((c) => [gid, c])
+                return [gid, (f && f.content) || ""]
+            })).then((r) => {
+                let remote = {}
+                try { remote = JSON.parse(r[1] || "{}") || {} } catch (e) {}
+                const local = history(), lr = removed()
+                const m = mergeHistory(local, remote.history || [], lr, remote.removed || {})
+                const text = JSON.stringify(m)
+                const changedHere = JSON.stringify(m.history) !== JSON.stringify(local)
+                saveHistory(m.history)
+                $storage.set("ui:removed", m.removed)
+                const up = text !== JSON.stringify({ history: remote.history || [], removed: remote.removed || {} })
+                return (up ? gh("/gists/" + r[0], "PATCH", { files: { [GIST_FILE]: { content: text } } }) : Promise.resolve())
+                    .then(() => changedHere)
+            }).then((changedHere) => {
+                $storage.set("ui:syncStatus", { t: Math.floor(Date.now() / 1000), err: "" })
+                return changedHere
+            }, (err) => {
+                $storage.set("ui:syncStatus", { t: Math.floor(Date.now() / 1000), err: String((err && err.message) || err) })
+                console.warn("anime-ui: sync failed", err)
+                return false
+            }).then((v) => { syncing = null; return v }, () => { syncing = null; return false })
+            return syncing
+        }
+        // Every 5 minutes, and a moment after a video is closed (see "video-terminated")
+        ctx.setTimeout(() => sync(true), 10000)
+        ctx.setInterval(() => sync(true), 5 * 60000)
 
         // Once: what Seanime itself remembers (the last episode and position per anime) goes into the
         // history, so it doesn't start empty. Never again after that.

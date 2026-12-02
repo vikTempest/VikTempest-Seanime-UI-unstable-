@@ -55,6 +55,7 @@ const ctx = {
         terminate: () => calls.push("terminate"),
     },
     setTimeout: (fn) => { timers.push(fn) },
+    setInterval: () => () => {},
     anime: { registerEntryEpisodeTab: (o) => { tab = o } },
     appSettings: { set: () => Promise.resolve() },
     toast: { success: () => {} },
@@ -215,6 +216,7 @@ setTimeout(() => {
     assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "5" }])
     pageTests()
     console.log("smoke ok")
+    syncTests().catch((e) => { console.error(e); process.exit(1) })
 }, 0)
 
 function pageTests() {
@@ -250,3 +252,49 @@ function pageTests() {
     pageView.handlers.clear()
     assert.deepStrictEqual(disk["ui:history"], [])
 }
+
+// Sync: a fake GitHub with one gist. Two devices with the same key end up with the same history.
+const gists = {}
+let gistN = 0
+global.fetch = (url, o) => {
+    o = o || {}
+    const ok = (j) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(j) })
+    if (o.headers.Authorization !== "Bearer ghp_ok") return Promise.resolve({ ok: false, status: 401 })
+    const path = url.replace("https://api.github.com", "")
+    if (path.startsWith("/gists?")) return ok(Object.keys(gists).map((id) => gists[id]))
+    if (path === "/gists" && o.method === "POST") { const g = JSON.parse(o.body); g.id = "g" + (++gistN); gists[g.id] = g; return ok(g) }
+    const g = gists[path.slice(7)]
+    if (o.method === "PATCH") { Object.assign(g.files, JSON.parse(o.body).files); return ok(g) }
+    return ok(JSON.parse(JSON.stringify(g)))
+}
+function syncTests() {
+    disk["ui:removed"] = {}
+    const now = Math.floor(Date.now() / 1000)
+    disk["ui:history"] = [{ k: "a", m: 3, e: 1, t: now - 50, c: 1, ti: "Show 2" }]
+    pageView.handlers.set({ key: "syncToken", value: "ghp_ok" })
+    return wait().then(() => {
+        assert.strictEqual(disk["ui:syncStatus"].err, "")
+        const remote = JSON.parse(gists.g1.files["viktempest-verlauf.json"].content)
+        assert.deepStrictEqual(remote.history.map((x) => x.e), [1])
+        // The other device adds episode 2 and removes nothing; this device removes episode 1 meanwhile
+        remote.history.push({ k: "a", m: 3, e: 2, t: now - 40, c: 0, ti: "Show 2" })
+        gists.g1.files["viktempest-verlauf.json"].content = JSON.stringify(remote)
+        pageView.handlers.remove({ k: "a", m: 3, e: 1 })
+        pageView.handlers.sync()
+        return wait()
+    }).then(() => {
+        assert.deepStrictEqual(disk["ui:history"].map((x) => x.e), [2])
+        assert.deepStrictEqual(JSON.parse(gists.g1.files["viktempest-verlauf.json"].content).history.map((x) => x.e), [2])
+        // The key never goes back to the page
+        const d = pageView.sent.filter((x) => x[0] === "data").pop()[1]
+        assert.deepStrictEqual([d.settings.syncToken, d.sync.on], ["", true])
+        // A wrong key: a readable error, history untouched
+        pageView.handlers.set({ key: "syncToken", value: "ghp_bad" })
+        return wait()
+    }).then(() => {
+        assert.match(disk["ui:syncStatus"].err, /Schlüssel stimmt nicht/)
+        assert.deepStrictEqual(disk["ui:history"].map((x) => x.e), [2])
+        console.log("sync ok")
+    })
+}
+function wait() { return new Promise((r) => setTimeout(r, 20)) }
