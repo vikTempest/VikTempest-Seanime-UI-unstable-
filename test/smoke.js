@@ -35,6 +35,7 @@ const appended = []
 let progressHook
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {}, onPreUpdateEntryProgress: (cb) => { progressHook = cb } }
 let pageView
+let observed
 const ctx = {
     newWebview: (opts) => {
         if (opts.slot === "screen") {
@@ -62,6 +63,7 @@ const ctx = {
     continuity: { getWatchHistory: () => ({ 1: { mediaId: 1, episodeNumber: 7, currentTime: 600, duration: 1400, timeUpdated: "2026-11-30T20:00:00Z" } }) },
     dom: {
         onReady: (cb) => { domReady = cb }, onMainTabReady: () => {},
+        observe: (sel, cb) => { observed = [sel, cb]; return [() => {}, () => {}] },
         queryOne: (sel) => Promise.resolve(sel === "body" ? {
             append: (el) => appended.push(el),
             setAttribute: (k) => calls.push("cover:on"), removeAttribute: (k) => calls.push("cover:off"),
@@ -214,10 +216,22 @@ setTimeout(() => {
     assert.match(appended[0].text, /plugin-episode-tab-view\] \.UI-Carousel__root\{display:none\}/)
     assert.match(appended[0].text, /body\[data-anime-ui-loading\]::after/)
     assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "5" }])
-    pageTests()
-    console.log("smoke ok")
-    syncTests().catch((e) => { console.error(e); process.exit(1) })
+    setTimeout(continueCard, 5)
 }, 0)
+function continueCard() {
+    // A "continue watching" card: the dark screen goes up on the click itself
+    assert.match(observed[0], /data-continue-watching-container/)
+    let clicked
+    observed[1]([{ id: "c1", attributes: {}, addEventListener: (ev, cb) => { clicked = cb } }])
+    calls.length = 0
+    clicked()
+    setTimeout(() => {
+        assert.ok(calls.includes("cover:on"))
+        pageTests()
+        console.log("smoke ok")
+        syncTests().catch((e) => { console.error(e); process.exit(1) })
+    }, 0)
+}
 
 function pageTests() {
     // Manga: a chapter counted on AniList goes into the history; anime progress doesn't

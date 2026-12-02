@@ -635,9 +635,9 @@ option{background:#171717;color:#fff}
         // A dark screen with a spinner covers the switch until the video loads (at most 8 s): one
         // attribute on <body>, drawn by the plugin's style sheet (see STYLE).
         let coverToken = 0
-        function showCover() {
+        function showCover(ms) {
             const token = ++coverToken
-            ctx.setTimeout(() => { if (coverToken === token) hideCover() }, 8000)
+            ctx.setTimeout(() => { if (coverToken === token) hideCover() }, ms || 8000)
             return ctx.dom.queryOne("body").then((b) => { if (b && coverToken === token) b.setAttribute("data-anime-ui-loading", "1") })
         }
         function hideCover() {
@@ -665,6 +665,25 @@ option{background:#171717;color:#fff}
             const q = pendingPlay
             pendingPlay = null
             if (q) ctx.screen.navigateTo("/entry", q)
+        }
+
+        // "Continue watching" on the home page: Seanime opens the anime page and only starts the
+        // episode half a second later (through the "Folgen" tab, see play), so the episode list would
+        // show first. The plugin listens to clicks on those cards itself and puts the dark screen up
+        // at once. It has to let the tab start the episode: that also clears Seanime's "play next"
+        // mark, which would otherwise start an episode on the next anime page you open.
+        const boundCards = {}
+        try {
+            ctx.dom.observe("[data-continue-watching-container] [data-episode-card]", (els) => {
+                ;(els || []).forEach((el) => {
+                    if (!el || boundCards[el.id]) return
+                    boundCards[el.id] = true
+                    el.addEventListener("click", () => showCover(3000))
+                })
+            })
+        }
+        catch (err) {
+            console.warn("anime-ui: could not watch the continue-watching cards", err)
         }
 
         // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.
