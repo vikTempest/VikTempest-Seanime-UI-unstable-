@@ -837,14 +837,20 @@ option{background:#171717;color:#fff}
             function note(pos, dur, done) {
                 const min = settings().minMinutes * 60
                 if (!done && seen < min) return
-                const info = current || playbackNow()
-                const media = info && info.media, ep = info && info.episode
-                const num = ep && (ep.progressNumber || ep.episodeNumber)
+                // Same playback: the player's latest state wins (online streams fill in the episode late)
+                const live = playbackNow()
+                const info = (live && live.id && live.id === currentId) ? live : (current || live)
+                const media = info && info.media, os = info && info.onlinestreamParams
+                let ep = info && info.episode
+                // Online streams: the episode number the player was asked for is the reliable one;
+                // the attached episode details can still be the previous episode's, or missing.
+                if (ep && os && os.episodeNumber && ep.episodeNumber !== os.episodeNumber) ep = null
+                const num = (ep && (ep.progressNumber || ep.episodeNumber)) || (os && os.episodeNumber)
                 if (!media || !media.id || !num) return
-                const meta = ep.episodeMetadata || {}
+                const meta = (ep && ep.episodeMetadata) || {}
                 upsert(Object.assign(animeInfo(media), { k: "a", m: media.id, e: num, t: Math.floor(Date.now() / 1000),
                     p: Math.floor(pos || 0), d: Math.floor(dur || 0), c: done || (dur && pos / dur >= 0.8) ? 1 : 0,
-                    im: meta.image || "", et: ep.episodeTitle || "" }))
+                    im: meta.image || "", et: (ep && ep.episodeTitle) || "" }))
                 lastSave = Date.now()
                 if (savedOnce !== media.id + ":" + num) {
                     savedOnce = media.id + ":" + num

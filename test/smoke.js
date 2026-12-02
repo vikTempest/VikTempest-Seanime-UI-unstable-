@@ -113,6 +113,17 @@ videoEvents["video-terminated"]()
     assert.deepStrictEqual(disk["ui:history"].filter((x) => x.m === 4).map((x) => x.e), [8])
     watch("p9", 100)
     assert.deepStrictEqual(disk["ui:history"].filter((x) => x.m === 4).map((x) => x.e), [8, 9])
+    // Online stream: episode details still from episode 2, the requested episode is 3 -> saved as 3
+    info = { id: "u3", media: { id: 4, title: { english: "Alone" } }, episode: { episodeNumber: 2, progressNumber: 2 },
+        onlinestreamParams: { mediaId: 4, episodeNumber: 3 } }
+    videoEvents["video-loaded"]({ state: { playbackInfo: info } })
+    watch("u3", 200)
+    assert.ok(disk["ui:history"].some((x) => x.m === 4 && x.e === 3))
+    // No episode details at all: the requested number is enough
+    info = { id: "u4", media: { id: 4, title: { english: "Alone" } }, onlinestreamParams: { mediaId: 4, episodeNumber: 4 } }
+    videoEvents["video-loaded"]({ state: { playbackInfo: info } })
+    watch("u4", 200)
+    assert.ok(disk["ui:history"].some((x) => x.m === 4 && x.e === 4))
     Date.now = realNow
     disk["ui:history"] = disk["ui:history"].filter((x) => x.m !== 4)
     videoEvents["video-terminated"]()
