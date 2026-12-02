@@ -29,6 +29,12 @@ function init() {
                 ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en && en.mediaId) ids.push(en.mediaId) }))
                 ;(lc.anime || []).forEach((m) => { if (m && m.id) ids.push(m.id) })
                 ;(lc.continueWatchingList || []).forEach((ep) => { if (ep && ep.baseAnime && ep.baseAnime.id) ids.push(ep.baseAnime.id) })
+                // For "next season is out" (see below): finished seasons on your list and what you watched
+                let col = null
+                try { col = JSON.parse(JSON.stringify($anilist.getAnimeCollection(false))) } catch (err) { console.warn("anime-ui: could not read your list", err) }
+                ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) =>
+                    ((list && list.entries) || []).forEach((en) => { if (en && en.media && en.status === "COMPLETED") ids.push(en.media.id) }))
+                try { ($storage.get("ui:history") || []).forEach((h) => { if (h && h.k === "a" && ids.indexOf(h.m) === -1) ids.push(h.m) }) } catch (err) {}
 
                 // PREQUEL/SEQUEL of every id from the cache, several rounds so seasons also connect
                 // through ones that aren't shown here. Seanime waits for this hook, so at most one
@@ -103,8 +109,9 @@ function init() {
                 // Continue watching: drop seasons you are already past. A series counts as far as its
                 // latest season that is completed or started (e.g. Food Wars: season 5 completed, so
                 // season 3 stuck at episode 5 goes). A rewatch (REPEATING) always stays.
-                if (lc.continueWatchingList && lc.continueWatchingList.length) {
-                    const furthest = {}, status = {}
+                const cw = lc.continueWatchingList
+                if (cw && cw.length) {
+                    const furthest = {}, status = {}, listMedia = {}, lastSeen = {}
                     const note = (m, ld) => {
                         if (!m || !m.id || !ld || !(m.startDate && m.startDate.year)) return
                         status[m.id] = ld.status
@@ -112,33 +119,82 @@ function init() {
                         const r = find(m.id)
                         if (on && !(furthest[r] >= dateKey(m))) furthest[r] = dateKey(m)
                     }
-                    try {
-                        const col = JSON.parse(JSON.stringify($anilist.getAnimeCollection(false)))
-                        ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) =>
-                            ((list && list.entries) || []).forEach((en) => { if (en && en.media) note(en.media, en) }))
-                    }
-                    catch (err) { console.warn("anime-ui: could not read your list", err) }
+                    ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) =>
+                        ((list && list.entries) || []).forEach((en) => { if (en && en.media) { listMedia[en.media.id] = en.media; note(en.media, en) } }))
                     ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en) note(en.media, en.listData) }))
-                    // The plugin's own history counts too: a season you have watched in is started
+                    // The plugin's own history counts too: a season you have watched in is started.
+                    // It also says when you last watched each series.
                     try {
                         ;($storage.get("ui:history") || []).forEach((h) => {
-                            if (h && h.k === "a" && h.dk && h.dk < 99999999) {
+                            if (h && h.k === "a") {
                                 const r = find(h.m)
-                                if (!(furthest[r] >= h.dk)) furthest[r] = h.dk
+                                if (h.dk && h.dk < 99999999 && !(furthest[r] >= h.dk)) furthest[r] = h.dk
+                                if (!(lastSeen[r] >= h.t)) lastSeen[r] = h.t
                             }
                         })
                     }
                     catch (err) {}
-                    lc.continueWatchingList = lc.continueWatchingList.filter((ep) => {
+                    const template = cw[0]
+                    let list = cw.filter((ep) => {
                         const m = ep && ep.baseAnime
                         if (!m || !m.id || status[m.id] === "REPEATING") return true
                         const f = furthest[find(m.id)]
                         return !(f > dateKey(m))
                     })
-                }
-                // Continue watching: the earliest season with a next episode is the one you are on
-                if (lc.continueWatchingList && lc.continueWatchingList.length > 1) {
-                    lc.continueWatchingList = merge(lc.continueWatchingList, (ep) => ep && ep.baseAnime, (ep, m) => dateKey(m))
+                    // The earliest season with a next episode is the one you are on
+                    if (list.length > 1) list = merge(list, (ep) => ep && ep.baseAnime, (ep, m) => dateKey(m))
+
+                    // Next season is out: you finished the latest season you watched and the one after
+                    // it is airing or done, but you haven't started it, so Seanime shows nothing. It
+                    // goes into the row at episode 1, made from a copy of a real card.
+                    const has = {}, byRoot = {}
+                    list.forEach((ep) => { if (ep && ep.baseAnime && ep.baseAnime.id) has[find(ep.baseAnime.id)] = true })
+                    Object.keys(parent).forEach((k) => { const id = parseInt(k, 10), r = find(id); (byRoot[r] = byRoot[r] || []).push(id) })
+                    const SEASON = { TV: true, TV_SHORT: true, ONA: true }
+                    const OUT = { RELEASING: true, FINISHED: true }
+                    const extra = []
+                    Object.keys(byRoot).forEach((r) => {
+                        if (has[r] || !furthest[r]) return
+                        const ids = byRoot[r]
+                        if (!ids.some((id) => status[id] === "COMPLETED" && listMedia[id] && dateKey(listMedia[id]) === furthest[r])) return
+                        let best = null
+                        ids.forEach((id) => {
+                            const n = listMedia[id] || ani.get(id, { full: true, stale: true })
+                            if (!n || n.missing || !SEASON[n.format] || !OUT[n.status] || dateKey(n) <= furthest[r]) return
+                            if (status[id] && status[id] !== "PLANNING") return
+                            if (!best || dateKey(n) < dateKey(best)) best = n
+                        })
+                        if (best) extra.push({ r: r, n: best })
+                    })
+                    if (template && template.baseAnime) {
+                        extra.sort((x, y) => (lastSeen[y.r] || 0) - (lastSeen[x.r] || 0)).slice(0, 5).forEach((x) => {
+                            const n = x.n, t = n.title || {}
+                            const ep = JSON.parse(JSON.stringify(template))
+                            let base = listMedia[n.id] ? JSON.parse(JSON.stringify(listMedia[n.id])) : null
+                            if (!base) {
+                                base = Object.assign(JSON.parse(JSON.stringify(template.baseAnime)), {
+                                    id: n.id, title: { userPreferred: t.english || t.romaji || t.native || "", english: t.english || "", romaji: t.romaji || "", native: t.native || "" },
+                                    coverImage: { extraLarge: n.cover || "", large: n.cover || "", medium: n.cover || "" }, bannerImage: "",
+                                    episodes: n.episodes || 0, status: n.status, format: n.format, startDate: n.startDate || {},
+                                    season: n.season || "", seasonYear: n.seasonYear || 0,
+                                })
+                                delete base.idMal
+                                delete base.nextAiringEpisode
+                            }
+                            Object.assign(ep, { displayTitle: "Episode 1", episodeTitle: "Neue Staffel", episodeNumber: 1, absoluteEpisodeNumber: 1,
+                                progressNumber: 1, aniDBEpisode: "1", isDownloaded: false, isInvalid: false, metadataIssue: "", baseAnime: base,
+                                episodeMetadata: Object.assign({}, ep.episodeMetadata || {}, { image: "", summary: "", overview: "", title: "" }) })
+                            delete ep.localFile
+                            delete ep.fileMetadata
+                            list.push(ep)
+                            has[x.r] = true
+                        })
+                    }
+
+                    // Newest first, after your own history; series without history keep Seanime's order
+                    const order = list.map((ep, i) => ({ ep: ep, i: i, t: (ep && ep.baseAnime && lastSeen[find(ep.baseAnime.id)]) || 0 }))
+                    order.sort((x, y) => (y.t - x.t) || (x.i - y.i))
+                    lc.continueWatchingList = order.map((x) => x.ep)
                 }
             }
         }
@@ -782,6 +838,73 @@ option{background:#171717;color:#fff}
             const id = e && parseInt(String(e.id), 10)
             if (id) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
         })
+        // ---- "Heute neu" on the home page: what airs today from your list (watching, paused,
+        // planned), and what came out today already. From Seanime's copy of your list, no request.
+        const TODAY = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
+:root{--acc:255 255 255}
+html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;overflow:hidden;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#r{display:none;align-items:center;gap:10px;padding:4px 16px 8px;overflow-x:auto;scrollbar-width:none}
+#r.on{display:flex}
+#r::-webkit-scrollbar{display:none}
+h2{flex:none;margin:0 4px 0 0;font-size:.8125rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:rgba(255,255,255,.62)}
+button{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;gap:10px;max-width:280px;padding:6px 12px 6px 6px;
+  border-radius:12px;background:rgba(255,255,255,.06);cursor:pointer;transition:background-color .15s ease}
+button:hover{background:rgba(255,255,255,.12)}
+button:focus-visible{outline:2px solid rgb(var(--acc));outline-offset:2px}
+img{flex:none;width:28px;height:42px;border-radius:6px;object-fit:cover;background:#222}
+span{display:block;min-width:0}
+b{display:block;font-size:.8125rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+small{display:block;margin-top:2px;font-size:.75rem;color:rgba(255,255,255,.62);white-space:nowrap}
+.n small{color:rgb(var(--acc));font-weight:600}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style></head><body><div id="r" role="region" aria-label="Heute neu"></div><script>
+(function(){
+  var r=document.getElementById("r");
+  function esc(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  function pad(n){return(n<10?"0":"")+n}
+  window.webview.on("today",function(list){
+    var now=new Date(),day=now.toDateString(),items=[];
+    (list||[]).forEach(function(x){
+      var at=new Date(x.at*1000),prev=new Date((x.at-7*86400)*1000);
+      if(at.toDateString()===day)items.push({x:x,t:x.at,e:x.ep,n:0});
+      else if(x.ep>1&&prev.toDateString()===day&&prev<=now)items.push({x:x,t:x.at-7*86400,e:x.ep-1,n:1});
+    });
+    items.sort(function(a,b){return a.t-b.t});
+    if(!items.length){r.className="";r.innerHTML="";return}
+    r.innerHTML="<h2>Heute</h2>"+items.map(function(i){var d=new Date(i.t*1000);
+      return '<button class="'+(i.n?"n":"")+'" data-id="'+i.x.id+'" aria-label="'+esc(i.x.title+", Folge "+i.e+(i.n?", heute erschienen":", heute um "+pad(d.getHours())+":"+pad(d.getMinutes())))+'">'+
+        (i.x.cover?'<img src="'+esc(i.x.cover)+'" alt="">':"")+'<span><b>'+esc(i.x.title)+'</b><small>Folge '+i.e+" · "+(i.n?"Neu":pad(d.getHours())+":"+pad(d.getMinutes()))+"</small></span></button>"}).join("");
+    r.className="on";
+  });
+  window.webview.on("theme",function(d){if(d)document.documentElement.style.setProperty("--acc",d.rgb.join(" "));else document.documentElement.style.removeProperty("--acc")});
+  r.addEventListener("click",function(ev){var b=ev.target.closest("button");if(b)window.webview.send("open",{id:+b.getAttribute("data-id")})});
+  window.webview.send("ready",{});
+})();
+</script></body></html>`
+        const today = ctx.newWebview({ slot: "after-home-screen-toolbar", fullWidth: true, autoHeight: true })
+        today.setContent(() => TODAY)
+        themed.push(today)
+        function airingList() {
+            listEntryOf(0)
+            const out = []
+            Object.keys(listCache || {}).forEach((k) => {
+                const e = listCache[k], m = e && e.media, a = m && m.nextAiringEpisode
+                if (!a || !a.airingAt || !{ CURRENT: 1, PAUSED: 1, PLANNING: 1, REPEATING: 1 }[e.status]) return
+                const c = m.coverImage || {}
+                out.push({ id: m.id, title: titleOf(m), cover: c.medium || c.large || "", ep: a.episode, at: a.airingAt })
+            })
+            return out
+        }
+        today.channel.on("ready", () => {
+            try { today.channel.send("today", airingList()) } catch (e) { console.warn("anime-ui: today", e) }
+            sendTheme()
+        })
+        today.channel.on("open", (e) => {
+            const id = e && parseInt(String(e.id), 10)
+            if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
+        })
+
         // ---- The plugin's own page (left sidebar): history of anime, manga and seasons, and settings
         const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
 :root{--acc:255 255 255;--on:#000;--line:rgba(255,255,255,.08);--mut:rgba(255,255,255,.62)}

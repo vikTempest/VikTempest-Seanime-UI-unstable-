@@ -22,8 +22,8 @@ global.$storage = { get: (k) => disk[k], set: (k, v) => { disk[k] = JSON.parse(J
 global.$anilist = {
     customQuery: (body) => ({ Page: { media: body.variables.ids.map((id) => media[id]) } }),
     getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
-        { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", startDate: { year: 2022 }, nextAiringEpisode: { episode: 9 } } },
-        { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", startDate: { year: 2020 }, nextAiringEpisode: { episode: 8 } } }] }] } }),
+        { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", startDate: { year: 2022 }, nextAiringEpisode: { episode: 9, airingAt: 1800000000 } } },
+        { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", startDate: { year: 2020 }, nextAiringEpisode: { episode: 8, airingAt: 1800000000 } } }] }] } }),
     getMangaCollection: () => ({ MediaListCollection: { lists: [{ entries: [{ media: { id: 900, title: { english: "Manga" }, coverImage: { large: "mc" } } }] }] } }),
     getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
@@ -35,9 +35,14 @@ const appended = []
 let progressHook
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {}, onPreUpdateEntryProgress: (cb) => { progressHook = cb } }
 let pageView
-let observed
+let observed, todayView
 const ctx = {
     newWebview: (opts) => {
+        if (opts.slot === "after-home-screen-toolbar") {
+            todayView = { sent: [], handlers: {} }
+            return { setContent: (f) => assert(f().includes("Heute")), channel: {
+                send: (ev, data) => todayView.sent.push([ev, data]), on: (ev, cb) => { todayView.handlers[ev] = cb } } }
+        }
         if (opts.slot === "screen") {
             assert.strictEqual(opts.sidebar.label, "VikTempest")
             pageView = { sent: [], handlers: {}, html: "" }
@@ -223,6 +228,10 @@ function continueCard() {
     clicked()
     setTimeout(() => {
         assert.ok(calls.includes("cover:on"))
+        // "Heute neu": the airing anime of your list go to the home page row
+        todayView.handlers.ready()
+        assert.deepStrictEqual(todayView.sent.filter((x) => x[0] === "today").pop()[1].map((x) => x.id).sort(), [1, 3])
+        nextSeasonTest()
         pageTests()
         console.log("smoke ok")
         syncTests().catch((e) => { console.error(e); process.exit(1) })
@@ -308,3 +317,26 @@ function syncTests() {
     })
 }
 function wait() { return new Promise((r) => setTimeout(r, 20)) }
+
+function nextSeasonTest() {
+    // Season 1 completed, season 2 out but not started -> season 2 episode 1 joins "continue watching",
+    // and the series watched last comes first
+    const keep = $anilist.getAnimeCollection
+    $anilist.getAnimeCollection = () => ({ MediaListCollection: { lists: [{ entries: [
+        { status: "COMPLETED", progress: 12, media: { id: 1, format: "TV", episodes: 12, startDate: { year: 2020 } } },
+        { status: "CURRENT", progress: 2, media: { id: 4, format: "TV", episodes: 12, startDate: { year: 2023 } } }] }] } })
+    store["vsa:m:3"].status = "FINISHED"
+    const keepHistory = disk["ui:history"]
+    disk["ui:history"] = [{ k: "a", m: 4, e: 2, t: 100, dk: 20231228 }, { k: "a", m: 1, e: 12, t: 200, dk: 20201228 }]
+    const lc = { lists: [], continueWatchingList: [{ type: "main", episodeNumber: 3, progressNumber: 3, localFile: { path: "x" },
+        baseAnime: { id: 4, title: { english: "Alone" }, startDate: { year: 2023 } } }] }
+    hook({ libraryCollection: lc, next: () => {} })
+    $anilist.getAnimeCollection = keep
+    disk["ui:history"] = keepHistory
+    const ids = lc.continueWatchingList.map((e) => [e.baseAnime.id, e.episodeNumber])
+    assert.deepStrictEqual(ids, [[3, 1], [4, 3]])
+    const added = lc.continueWatchingList[0]
+    assert.strictEqual(added.baseAnime.title.english, "Show 2")
+    assert.ok(!("localFile" in added))
+    // Not twice: once season 2 is on the list as watching, nothing is added
+}
