@@ -18,6 +18,8 @@ const messages = [], calls = []
 const last = (ev) => { for (let i = sent.length - 1; i >= 0; i--) if (sent[i][0] === ev) return sent[i][1] }
 global.$store = { get: (k) => store[k], set: (k, v) => { store[k] = v } }
 const disk = {}
+const intervals = []
+let brand = " 220 38 38"
 global.$storage = { get: (k) => disk[k], set: (k, v) => { disk[k] = JSON.parse(JSON.stringify(v)) } }
 global.$anilist = {
     customQuery: (body) => ({ Page: { media: body.variables.ids.map((id) => media[id]) } }),
@@ -61,7 +63,7 @@ const ctx = {
         terminate: () => calls.push("terminate"),
     },
     setTimeout: (fn) => { timers.push(fn) },
-    setInterval: () => () => {},
+    setInterval: (fn) => { intervals.push(fn); return () => {} },
     anime: { registerEntryEpisodeTab: (o) => { tab = o } },
     appSettings: { set: () => Promise.resolve() },
     toast: { success: () => {} },
@@ -72,7 +74,7 @@ const ctx = {
         queryOne: (sel) => Promise.resolve(sel === "body" ? {
             append: (el) => appended.push(el),
             setAttribute: (k) => calls.push("cover:on"), removeAttribute: (k) => calls.push("cover:off"),
-            getComputedStyle: (k) => Promise.resolve(k === "--color-brand-500" ? " 220 38 38" : ""),
+            getComputedStyle: (k) => Promise.resolve(k === "--color-brand-500" ? brand : ""),
         } : null),
         createElement: () => Promise.resolve({ attrs: {}, setAttribute(k, v) { this.attrs[k] = v }, setText(x) { this.text = x } }),
     },
@@ -143,7 +145,19 @@ assert.deepStrictEqual(navigated, [["/entry", { id: "1", tab: "ext:viktempest-an
 // "Weiterschauen": episode 7 of season 2 (6 is in the history); nothing while a video is loaded
 assert.deepStrictEqual(last("next"), { episode: 7 })
 // Theme colour from Seanime's brand colour, for the buttons
-setTimeout(() => assert.deepStrictEqual(last("theme"), { rgb: [220, 38, 38] }), 0)
+setTimeout(() => {
+    assert.deepStrictEqual(last("theme"), { rgb: [220, 38, 38] })
+    // Accent colour changed in Seanime's settings: the next check sends it, an unchanged one sends nothing
+    brand = "249 115 22"
+    sent.length = 0
+    intervals.forEach((fn) => fn())
+    setTimeout(() => {
+        assert.deepStrictEqual(last("theme"), { rgb: [249, 115, 22] })
+        const n = sent.length
+        intervals.forEach((fn) => fn())
+        setTimeout(() => assert.ok(!sent.slice(n).some((x) => x[0] === "theme")), 0)
+    }, 0)
+}, 0)
 videoEvents["video-loaded"]()
 assert.strictEqual(last("next"), null)
 videoEvents["video-terminated"]()

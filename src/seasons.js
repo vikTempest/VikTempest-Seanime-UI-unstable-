@@ -336,30 +336,18 @@ option{background:#171717;color:#fff}
 .b:hover{background:rgba(255,255,255,.16)}
 .b.p{background:rgb(var(--acc));color:var(--on)}
 .b.p:hover{background:rgb(var(--acc));filter:brightness(1.12)}
-.i{all:unset;box-sizing:border-box;width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
-  cursor:pointer;background:rgba(255,255,255,.08);transition:background-color .15s ease}
-.i:hover{background:rgba(255,255,255,.16)}
-.i:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.7)}
-.i[disabled]{opacity:.3;cursor:default;background:rgba(255,255,255,.08)}
-.i svg{width:18px;height:18px}
-#sw{display:none;align-items:center;gap:4px}
-#sw.on{display:inline-flex}
 .b:focus-visible{box-shadow:0 0 0 2px #0c0c0c,0 0 0 4px rgb(var(--acc))}
 #r{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 #w{gap:8px;margin:4px}
 #w[hidden]{display:none}
 #w svg{width:16px;height:16px}
 @media (max-width:640px){.h{font-size:1rem}.rw{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (prefers-reduced-motion:reduce){#p,.rc,.b,.i{transition:none}}
+@media (prefers-reduced-motion:reduce){#p,.rc,.b{transition:none}}
 </style></head><body>
 <div id="c" role="region" aria-label="Wie geht es weiter" aria-live="polite"></div>
 <div id="r"><div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div>
 <select id="s" aria-label="Staffel wählen"></select></div>
-<span id="sw"><button class="i" id="pv" aria-label="Vorherige Staffel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
- stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button class="i" id="nv"
- aria-label="Nächste Staffel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
- stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span>
 <button class="b p" id="w" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="wt"></span></button></div>
 <script>
 (function(){
@@ -367,15 +355,10 @@ option{background:#171717;color:#fff}
   function esc(x){return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
   s.addEventListener("change",function(){var id=+s.value;if(id&&id!==current)window.webview.send("pick",{id:id})});
   window.webview.on("seasons",function(d){
-    if(!d||!d.seasons){p.className="";document.getElementById("sw").className="";return}
+    if(!d||!d.seasons){p.className="";return}
     current=d.current;
     var cur=d.seasons.filter(function(x){return x.id===d.current})[0]||d.seasons[0];
     document.getElementById("t").textContent=cur.title;
-    var i=d.seasons.indexOf(cur),pv=document.getElementById("pv"),nv=document.getElementById("nv");
-    pv.disabled=i<=0;nv.disabled=i>=d.seasons.length-1;
-    pv.onclick=function(){if(i>0)window.webview.send("pick",{id:d.seasons[i-1].id})};
-    nv.onclick=function(){if(i<d.seasons.length-1)window.webview.send("pick",{id:d.seasons[i+1].id})};
-    document.getElementById("sw").className="on";
     s.innerHTML=d.seasons.map(function(x){
       return '<option value="'+x.id+'"'+(x.id===d.current?" selected":"")+">"+
         esc(x.title)+"</option>"}).join("");
@@ -581,13 +564,20 @@ option{background:#171717;color:#fff}
         // The theme colour (Seanime's own setting or a theme extension), for the buttons
         // (off in the settings: white buttons). Sent to every webview of the plugin.
         const themed = []
-        function sendTheme() {
-            if (!settings().themeButtons) { themed.forEach((v) => v.channel.send("theme", null)); return }
+        // Seanime puts the accent colour on the page a moment after loading and again whenever it is
+        // changed in the settings, so it is read again every few seconds; a change goes out at once.
+        let themeNow = ""
+        function sendTheme(changedOnly) {
+            if (!settings().themeButtons) { themeNow = ""; themed.forEach((v) => v.channel.send("theme", null)); return }
             ctx.dom.queryOne("body").then((b) => b && b.getComputedStyle("--color-brand-500")).then((v) => {
                 const rgb = String(v || "").trim().split(/[\s,]+/).map(Number)
-                if (rgb.length === 3 && rgb.every((n) => n >= 0 && n <= 255)) themed.forEach((w) => w.channel.send("theme", { rgb: rgb }))
+                if (rgb.length !== 3 || !rgb.every((n) => n >= 0 && n <= 255)) return
+                if (changedOnly === true && rgb.join() === themeNow) return
+                themeNow = rgb.join()
+                themed.forEach((w) => w.channel.send("theme", { rgb: rgb }))
             }).catch(() => {})
         }
+        ctx.setInterval(() => sendTheme(true), 3000)
         themed.push(view)
 
         ctx.screen.onNavigate((e) => {
@@ -698,7 +688,7 @@ option{background:#171717;color:#fff}
         const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}" +
             "body[data-anime-ui-banner] [data-home-screen]>.__header{display:none!important}" +
             // Seanime's carousels cut off cards that grow on hover: room above and below, same layout
-            "[data-continue-watching-container] .UI-Carousel__content{padding:16px 0;margin:-16px 0}" +
+            "[data-continue-watching-container] .UI-Carousel__content{padding:16px 0 16px 12px;margin:-16px 0}" +
             // Our banner takes the header's place: home becomes a column so it can move above the toolbar and other plugins.
             "body[data-anime-ui-banner] [data-home-screen]:has(>[data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]){display:flex!important;flex-direction:column}" +
             "body[data-anime-ui-banner] [data-home-screen]>*{order:0!important}" +
