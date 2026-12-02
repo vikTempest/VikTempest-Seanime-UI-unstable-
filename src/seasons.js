@@ -689,6 +689,10 @@ option{background:#171717;color:#fff}
         // Plain CSS on Seanime's own class names, put on the page once (again after a reload).
         const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}" +
             "body[data-anime-ui-banner] [data-home-screen]>.__header{display:none!important}" +
+            // Our banner takes the header's place: home becomes a column so it can move above the toolbar and other plugins.
+            "body[data-anime-ui-banner] [data-home-screen]:has(>[data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]){display:flex!important;flex-direction:column}" +
+            "body[data-anime-ui-banner] [data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]{order:-1}" +
+            "body[data-anime-ui-banner] [data-home-screen] [data-home-toolbar-container]{margin-top:0!important;margin-bottom:0!important}" +
             "body[data-anime-ui-loading]::after{content:'';position:fixed;inset:0;z-index:2147483646;background:#0c0c0c}" +
             "body[data-anime-ui-loading]::before{content:'';position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;" +
             "box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;z-index:2147483647;" +
