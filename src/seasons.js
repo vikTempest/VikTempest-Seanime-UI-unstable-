@@ -22,7 +22,9 @@ function init() {
     function mergeSeasons(e) {
         try {
             const lc = e.libraryCollection || e.streamCollection
-            if (lc) {
+            let opts = null
+            try { opts = $storage.get("ui:settings") } catch (err) {}
+            if (lc && !(opts && opts.mergeHome === false)) {
                 const ids = []
                 ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en && en.mediaId) ids.push(en.mediaId) }))
                 ;(lc.anime || []).forEach((m) => { if (m && m.id) ids.push(m.id) })
@@ -117,6 +119,16 @@ function init() {
                     }
                     catch (err) { console.warn("anime-ui: could not read your list", err) }
                     ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en) note(en.media, en.listData) }))
+                    // The plugin's own history counts too: a season you have watched in is started
+                    try {
+                        ;($storage.get("ui:history") || []).forEach((h) => {
+                            if (h && h.k === "a" && h.dk && h.dk < 99999999) {
+                                const r = find(h.m)
+                                if (!(furthest[r] >= h.dk)) furthest[r] = h.dk
+                            }
+                        })
+                    }
+                    catch (err) {}
                     lc.continueWatchingList = lc.continueWatchingList.filter((ep) => {
                         const m = ep && ep.baseAnime
                         if (!m || !m.id || status[m.id] === "REPEATING") return true
@@ -135,6 +147,30 @@ function init() {
         }
         e.next()
     }
+    // ---- Manga history: Seanime counts a chapter as read on AniList, the plugin notes it with the time.
+    // A plugin can't see the manga reader, so this is per chapter, not per page.
+    $app.onPreUpdateEntryProgress((e) => {
+        try {
+            const id = e.mediaId, ch = e.progress
+            if (id && ch) {
+                let manga = null
+                const col = JSON.parse(JSON.stringify($anilist.getMangaCollection(false)))
+                ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) =>
+                    ((list && list.entries) || []).forEach((en) => { if (en && en.media && en.media.id === id) manga = en.media }))
+                if (manga) {
+                    const t = manga.title || {}, c = manga.coverImage || {}
+                    const h = ($storage.get("ui:history") || []).filter((x) => !(x.k === "m" && x.m === id && x.e === ch))
+                    h.push({ k: "m", m: id, e: ch, t: Math.floor(Date.now() / 1000), c: 1, ti: t.english || t.romaji || t.native || ("#" + id),
+                        cv: c.large || c.extraLarge || c.medium || "" })
+                    $storage.set("ui:history", h.slice(-1500))
+                }
+            }
+        }
+        catch (err) {
+            console.warn("anime-ui: could not note the manga chapter", err)
+        }
+        e.next()
+    })
     $app.onAnimeLibraryCollection(mergeSeasons)
     $app.onAnimeLibraryStreamCollection(mergeSeasons)
     $ui.register((ctx) => {
@@ -143,6 +179,8 @@ function init() {
         // seasons doesn't break the chain) but not listed.
         const SEASON_FORMATS = { TV: true, TV_SHORT: true, ONA: true }
         const MAX_ENTRIES = 40
+        const LOGO = $LOGO_JPG
+        const LOGO_ICON = $LOGO_SVG
 
         function dateKey(n) {
             const d = n.startDate || {}
@@ -298,6 +336,7 @@ option{background:#171717;color:#fff}
   });
   // Theme colour: buttons in the colour you picked in Seanime (or your theme)
   window.webview.on("theme",function(d){
+    if(!d){document.documentElement.style.removeProperty("--acc");document.documentElement.style.removeProperty("--on");return}
     var c=d.rgb,l=(.299*c[0]+.587*c[1]+.114*c[2])/255;
     document.documentElement.style.setProperty("--acc",c.join(" "));
     document.documentElement.style.setProperty("--on",l>.6?"#000":"#fff");
@@ -324,7 +363,7 @@ option{background:#171717;color:#fff}
         (x.done?"Fertig · ":"")+w+(tot?" von "+tot:"")+' gesehen</span></div>'+
         (tot?'<div class="bar"><i style="width:'+pct+'%"></i></div>':"")+
         (x.eps.length?'<div class="he">'+x.eps.slice(0,12).map(function(e){
-          return '<button class="ep" data-id="'+x.id+'" data-ep="'+e.e+'" aria-label="Folge '+e.e+' nochmal ansehen"><b>Folge '+e.e+'</b>'+when(e.t)+'</button>'}).join("")+'</div>'
+          return '<button class="ep" data-id="'+x.id+'" data-ep="'+e.e+'" aria-label="Folge '+e.e+(e.c?' nochmal ansehen':' weiterschauen')+'"><b>Folge '+e.e+'</b>'+(e.c?'':'angefangen · ')+when(e.t)+'</button>'}).join("")+'</div>'
         :'<div class="cs" style="margin-top:8px">Stand laut AniList, einzelne Folgen merkt sich die Extension ab jetzt.</div>')+'</div>'}).join("");
     Array.prototype.forEach.call(h.querySelectorAll(".ep"),function(b){b.onclick=function(){
       window.webview.send("play",{id:+b.getAttribute("data-id"),episode:+b.getAttribute("data-ep")})}});
@@ -346,7 +385,7 @@ option{background:#171717;color:#fff}
       function go(){stop();window.webview.send("go",{id:d.id})}
       document.getElementById("go").onclick=go;
       document.getElementById("no").onclick=close;
-      count(d.seconds,document.getElementById("cd"),function(n){return "Startet in "+n+" s"},go);
+      if(d.seconds>0)count(d.seconds,document.getElementById("cd"),function(n){return "Startet in "+n+" s"},go);
     }else{
       c.innerHTML='<div class="ct">Das war die letzte Staffel</div><div class="cs" id="cd"></div><div class="rw">'+
         d.items.map(function(x){return '<button class="rc" data-id="'+x.id+'">'+img(x.cover)+'<span>'+esc(x.title)+'</span></button>'}).join("")+
@@ -402,33 +441,59 @@ option{background:#171717;color:#fff}
             return listCache[id] || null
         }
 
-        // ---- History: every episode you watched (80 % seen, like Seanime counts it), newest last.
-        // Kept by the plugin itself, so it also knows episodes AniList hasn't counted.
+        // ---- Settings, kept across updates
+        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true }
+        function settings() {
+            let s = null
+            try { s = $storage.get("ui:settings") } catch (e) {}
+            return Object.assign({}, DEFAULTS, s || {})
+        }
+
+        // ---- History: anime episodes (from the player) and manga chapters (from the init hook), newest
+        // last. One entry per episode: { k: "a"|"m", m: id, e: episode, t: last seen (s), p/d: position
+        // and length (s), c: 1 when finished, ti/cv/im/et/dk: title, cover, episode picture, episode
+        // title, start date }. Kept by the plugin itself, so it also knows episodes AniList hasn't counted.
         const HISTORY_KEY = "ui:history"
         function history() {
-            try { return $storage.get(HISTORY_KEY) || [] } catch (e) { return [] }
+            try { return ($storage.get(HISTORY_KEY) || []).map((x) => (x.k ? x : Object.assign({ k: "a", c: 1 }, x))) } catch (e) { return [] }
         }
-        function remember(id, episode) {
-            if (!id || !episode) return
-            const h = history().filter((x) => !(x.m === id && x.e === episode))
-            h.push({ m: id, e: episode, t: Math.floor(Date.now() / 1000) })
-            $storage.set(HISTORY_KEY, h.slice(-1000))
+        function saveHistory(h) {
+            $storage.set(HISTORY_KEY, h.slice(-1500))
             listTime = 0
         }
+        function upsert(entry) {
+            const h = history()
+            const old = h.filter((x) => x.k === entry.k && x.m === entry.m && x.e === entry.e)[0]
+            const merged = Object.assign({}, old || {}, entry)
+            if (old && old.c) merged.c = 1
+            saveHistory(h.filter((x) => x !== old).concat([merged]))
+        }
+        function animeInfo(m) {
+            const t = (m && m.title) || {}, c = (m && m.coverImage) || {}
+            return { ti: t.english || t.romaji || t.native || ("#" + (m && m.id)), cv: c.large || c.extraLarge || c.medium || "",
+                bn: (m && m.bannerImage) || "", dk: dateKey(m || {}) }
+        }
+        function lastOf(id) {
+            return history().filter((x) => x.k === "a" && x.m === id).sort((a, b) => b.t - a.t)[0] || null
+        }
+        // The last finished episode: AniList progress or the history, whichever is further
         function watchedUpTo(id) {
             const entry = listEntryOf(id)
             let n = (entry && entry.progress) || 0
-            history().forEach((x) => { if (x.m === id && x.e > n) n = x.e })
+            history().forEach((x) => { if (x.k === "a" && x.m === id && x.c && x.e > n) n = x.e })
             return n
         }
 
-        // The episode to watch next on this page: after the last one you watched, if it is out
+        // The episode to watch next on this page: one you stopped in the middle of, otherwise the one
+        // after the last you finished, if it is out
         function nextEpisodeOf(id) {
             if (!id) return null
             const entry = listEntryOf(id)
             const media = (entry && entry.media) || ani.get(id, { stale: true }) || {}
             if (media.status === "NOT_YET_RELEASED") return null
-            const next = watchedUpTo(id) + 1
+            const last = lastOf(id), done = watchedUpTo(id)
+            if (last && !last.c && last.e > done) return { episode: last.e, resume: true }
+            const next = done + 1
             if (media.episodes && next > media.episodes) return null
             if (media.nextAiringEpisode && next >= media.nextAiringEpisode.episode) return null
             return { episode: next }
@@ -443,26 +508,79 @@ option{background:#171717;color:#fff}
             const seasons = ids.map((sid) => {
                 const entry = listEntryOf(sid)
                 const node = ani.get(sid, { stale: true }) || (entry && entry.media) || { id: sid }
-                const eps = h.filter((x) => x.m === sid).map((x) => ({ e: x.e, t: x.t })).reverse()
+                const eps = h.filter((x) => x.k === "a" && x.m === sid).sort((a, b) => b.t - a.t).map((x) => ({ e: x.e, t: x.t, c: x.c ? 1 : 0 }))
                 return {
                     id: sid, title: s ? s.seasons.filter((x) => x.id === sid)[0].title : titleOf(node),
                     watched: watchedUpTo(sid), total: node.episodes || (entry && entry.media && entry.media.episodes) || 0,
                     done: !!entry && entry.status === "COMPLETED", eps: eps,
                 }
-            }).filter((x) => x.watched > 0 || x.done)
+            }).filter((x) => x.watched > 0 || x.done || x.eps.length)
             return { current: id, seasons: seasons }
         }
 
-        // The theme colour (Seanime's own setting or a theme extension), for the buttons
-        function sendTheme() {
-            ctx.dom.queryOne("body").then((b) => b && b.getComputedStyle("--color-brand-500")).then((v) => {
-                const rgb = String(v || "").trim().split(/[\s,]+/).map(Number)
-                if (rgb.length === 3 && rgb.every((n) => n >= 0 && n <= 255)) view.channel.send("theme", { rgb: rgb })
-            }).catch(() => {})
+        // Seasons of a series from the cache only (no AniList request), oldest first
+        function cachedSeries(id) {
+            const seen = {}, out = [], queue = [id]
+            while (queue.length && out.length < MAX_ENTRIES) {
+                const x = queue.shift()
+                if (seen[x]) continue
+                seen[x] = true
+                const n = ani.get(x, { full: true, stale: true })
+                if (!n || n.missing) { if (x === id) out.push({ id: id }); continue }
+                out.push(n)
+                ;(n.rel || []).forEach((r) => { if ((r.type === "PREQUEL" || r.type === "SEQUEL") && r.mediaType !== "MANGA" && !seen[r.id]) queue.push(r.id) })
+            }
+            return out.sort((a, b) => dateKey(a) - dateKey(b) || a.id - b.id)
         }
 
+        // Everything the history page shows
+        function pageData() {
+            const h = history().sort((a, b) => b.t - a.t)
+            const pick = (x) => ({ k: x.k, m: x.m, e: x.e, t: x.t, p: x.p || 0, d: x.d || 0, c: x.c ? 1 : 0, ti: x.ti || ("#" + x.m),
+                cv: x.cv || "", im: x.im || x.bn || "", et: x.et || "" })
+            // Seasons: one entry per series, the season you were in last, every started season with its bar
+            const series = [], seriesOf = {}
+            h.filter((x) => x.k === "a").forEach((x) => {
+                if (seriesOf[x.m]) return
+                const all = cachedSeries(x.m).filter((n) => !n.format || SEASON_FORMATS[n.format] || n.id === x.m)
+                const item = { m: x.m, t: x.t, ti: x.ti || ("#" + x.m), cv: x.cv || "", seasons: [] }
+                all.forEach((n) => {
+                    seriesOf[n.id] = item
+                    const entry = listEntryOf(n.id), last = lastOf(n.id), watched = watchedUpTo(n.id)
+                    const done = !!entry && entry.status === "COMPLETED"
+                    if (!watched && !done && !last) return
+                    item.seasons.push({ m: n.id, ti: n.title ? titleOf(n) : (last && last.ti) || ("#" + n.id),
+                        w: watched, n: n.episodes || (entry && entry.media && entry.media.episodes) || 0, done: done })
+                })
+                if (!item.seasons.length) item.seasons.push({ m: x.m, ti: item.ti, w: watchedUpTo(x.m), n: 0, done: false })
+                const first = all.filter((n) => n.title)[0]
+                if (first && item.seasons.length > 1) item.ti = titleOf(first)
+                item.e = x.e
+                item.cur = x.ti
+                series.push(item)
+            })
+            return {
+                anime: h.filter((x) => x.k === "a").slice(0, 300).map(pick),
+                manga: h.filter((x) => x.k === "m").slice(0, 300).map(pick),
+                seasons: series.slice(0, 100),
+                settings: settings(),
+            }
+        }
+
+        // The theme colour (Seanime's own setting or a theme extension), for the buttons
+        // (off in the settings: white buttons). Sent to every webview of the plugin.
+        const themed = []
+        function sendTheme() {
+            if (!settings().themeButtons) { themed.forEach((v) => v.channel.send("theme", null)); return }
+            ctx.dom.queryOne("body").then((b) => b && b.getComputedStyle("--color-brand-500")).then((v) => {
+                const rgb = String(v || "").trim().split(/[\s,]+/).map(Number)
+                if (rgb.length === 3 && rgb.every((n) => n >= 0 && n <= 255)) themed.forEach((w) => w.channel.send("theme", { rgb: rgb }))
+            }).catch(() => {})
+        }
+        themed.push(view)
+
         ctx.screen.onNavigate((e) => {
-            if (pendingPlay && e.pathname !== "/entry") playNow()
+            rawId = e.pathname === "/entry" ? String((e.searchParams || {}).id || "") : ""
             const id = e.pathname === "/entry" ? parseInt(String((e.searchParams || {}).id || ""), 10) || 0 : 0
             if (id === mediaId) return
             mediaId = id
@@ -508,12 +626,11 @@ option{background:#171717;color:#fff}
         })
 
         // Seanime only picks the view (episode list, online streaming) when the anime id in the
-        // address changes, so on the same page the plugin goes over the home page first: it opens
-        // the anime page without an id, Seanime goes home by itself, then the episode opens.
-        // shortcut: the home page shows for a moment; a plugin API to open a view would remove it.
-        // A dark screen with a spinner hides the detour, until the video loads (at most 8 s): one
-        // attribute on <body>, drawn by the plugin's style sheet (see STYLE). No iframe, so it is
-        // there at once; an earlier floating webview loaded too late to hide anything.
+        // address changes. The id is read as text, so "0123" is a new id for the page but the same
+        // anime for Seanime's server: the plugin flips a leading zero and the page switches straight
+        // to online streaming at that episode, without leaving it (no detour over the home page).
+        // A dark screen with a spinner covers the switch until the video loads (at most 8 s): one
+        // attribute on <body>, drawn by the plugin's style sheet (see STYLE).
         let coverToken = 0
         function showCover() {
             const token = ++coverToken
@@ -525,26 +642,18 @@ option{background:#171717;color:#fff}
             ctx.dom.queryOne("body").then((b) => { if (b) b.removeAttribute("data-anime-ui-loading") }).catch(() => {})
         }
 
-        let pendingPlay = null
+        let rawId = ""
         function play(id, episode) {
-            const q = { id: String(id), tab: "onlinestream", episode: String(episode) }
-            pendingPlay = q
+            const same = rawId && parseInt(rawId, 10) === id
+            const q = { id: same && rawId.charAt(0) !== "0" ? "0" + id : String(id), tab: "onlinestream", episode: String(episode) }
             let went = false
             const go = () => {
-                if (went || pendingPlay !== q) return
+                if (went) return
                 went = true
-                ctx.screen.navigateTo("/entry", {})
-                // If Seanime doesn't go home by itself, open the episode anyway
-                ctx.setTimeout(() => { if (pendingPlay === q) playNow() }, 1500)
+                ctx.screen.navigateTo("/entry", q)
             }
-            // Leave the page only once the dark screen is up (or after 300 ms anyway)
             showCover().then(go, go)
             ctx.setTimeout(go, 300)
-        }
-        function playNow() {
-            const q = pendingPlay
-            pendingPlay = null
-            if (q) ctx.screen.navigateTo("/entry", q)
         }
 
         // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.
@@ -572,7 +681,7 @@ option{background:#171717;color:#fff}
         // Anime pages open on the "Folgen" tab: Seanime's "Default episode source" setting. Set once
         // (Seanime asks you to allow it); changed back later, the plugin leaves it alone.
         try {
-            if (!$storage.get("ui:defaultSourceSet") && ctx.appSettings && ctx.appSettings.set) {
+            if (!$storage.get("ui:defaultSourceSet") && settings().episodesTab && ctx.appSettings && ctx.appSettings.set) {
                 ctx.setTimeout(() => {
                     Promise.resolve(ctx.appSettings.set("library.defaultPlaybackSource", EPISODES_TAB))
                         .then(() => {
@@ -653,9 +762,10 @@ option{background:#171717;color:#fff}
                 return
             }
             if (next) {
-                showCard({ kind: "next", id: next.id, title: titleOf(next), cover: next.cover || "", seconds: 10 })
+                showCard({ kind: "next", id: next.id, title: titleOf(next), cover: next.cover || "", seconds: settings().countdown })
                 return
             }
+            if (!settings().recs) return
             const items = recommendations(media.id)
             if (items.length) showCard({ kind: "recs", items: items, seconds: 20 })
         }
@@ -665,15 +775,35 @@ option{background:#171717;color:#fff}
                 try { onEnded() } catch (e) { console.warn("staffelwahl: end of episode", e) }
             })
             // 80 % seen: into the history
-            vc.addEventListener("video-completed", () => {
-                try {
-                    const info = JSON.parse(JSON.stringify(vc.getCurrentPlaybackInfo() || null))
-                    const ep = info && info.episode
-                    if (info && info.media && ep) remember(info.media.id, ep.progressNumber || ep.episodeNumber)
-                }
-                catch (e) { console.warn("anime-ui: could not save the history", e) }
-            })
+            // History: an episode goes in once you have really watched it for a few minutes (setting,
+            // 3 by default; skipping to the middle doesn't count), then its position is kept up to date
+            let seen = 0, lastTick = 0, lastSave = 0
+            function note(pos, dur, done) {
+                const min = settings().minMinutes * 60
+                if (!done && seen < min) return
+                const info = JSON.parse(JSON.stringify(vc.getCurrentPlaybackInfo() || null))
+                const media = info && info.media, ep = info && info.episode
+                const num = ep && (ep.progressNumber || ep.episodeNumber)
+                if (!media || !media.id || !num) return
+                const meta = ep.episodeMetadata || {}
+                upsert(Object.assign(animeInfo(media), { k: "a", m: media.id, e: num, t: Math.floor(Date.now() / 1000),
+                    p: Math.floor(pos || 0), d: Math.floor(dur || 0), c: done || (dur && pos / dur >= 0.8) ? 1 : 0,
+                    im: meta.image || "", et: ep.episodeTitle || "" }))
+                lastSave = Date.now()
+            }
+            const safely = (fn) => (ev) => { try { fn(ev || {}) } catch (e) { console.warn("anime-ui: history", e) } }
+            vc.addEventListener("video-status", safely((ev) => {
+                const now = Date.now()
+                if (!ev.paused && lastTick) seen += Math.min(5, (now - lastTick) / 1000)
+                lastTick = ev.paused ? 0 : now
+                if (now - lastSave > 15000) note(ev.currentTime, ev.duration, false)
+            }))
+            vc.addEventListener("video-paused", safely((ev) => { lastTick = 0; note(ev.currentTime, ev.duration, false) }))
+            vc.addEventListener("video-completed", safely((ev) => note(ev.currentTime, ev.duration, true)))
             vc.addEventListener("video-loaded", () => {
+                seen = 0
+                lastTick = 0
+                lastSave = 0
                 hideCover()
                 playing = true
                 view.channel.send("next", null)
@@ -700,6 +830,235 @@ option{background:#171717;color:#fff}
             const id = e && parseInt(String(e.id), 10)
             if (id) ctx.screen.navigateTo("/entry", { id: String(id), tab: EPISODES_TAB })
         })
+        // ---- The plugin's own page (left sidebar): history of anime, manga and seasons, and settings
+        const PAGE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>
+:root{--acc:255 255 255;--on:#000;--line:rgba(255,255,255,.08);--mut:rgba(255,255,255,.62)}
+html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:24px 24px 48px;box-sizing:border-box}
+*{box-sizing:border-box}
+button,input,select{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.top img{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#222}
+h1{margin:0;font-size:1.5rem;font-weight:700;letter-spacing:-.01em;margin-right:auto}
+.seg{display:inline-flex;padding:4px;gap:2px;border-radius:12px;background:rgba(255,255,255,.06)}
+.seg button{all:unset;cursor:pointer;min-height:36px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border-radius:9px;
+  font-size:.875rem;font-weight:600;color:var(--mut);transition:background-color .15s ease,color .15s ease}
+.seg button:hover{color:#fff}
+.seg button[aria-selected=true]{background:rgb(var(--acc));color:var(--on)}
+.seg button:focus-visible,.x:focus-visible,.cd:focus-visible,.b:focus-visible,.sw:focus-visible,select:focus-visible,input:focus-visible{
+  outline:2px solid rgb(var(--acc));outline-offset:2px}
+.seg svg{width:16px;height:16px}
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 8px}
+.q{flex:1 1 200px;max-width:320px;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.q::placeholder{color:rgba(255,255,255,.4)}
+.sp{margin-left:auto}
+h2{margin:28px 0 12px;font-size:.8125rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.grid.tall{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.list{display:flex;flex-direction:column;gap:4px}
+.it{position:relative}
+.cd{all:unset;display:block;width:100%;cursor:pointer;border-radius:12px;padding:6px;transition:background-color .15s ease}
+.cd:hover{background:rgba(255,255,255,.06)}
+.th{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#1c1c1c}
+.tall .th{aspect-ratio:2/3}
+.th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s ease}
+.th img.ok{opacity:1}
+.pr{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.2)}
+.pr i{display:block;height:100%;background:rgb(var(--acc))}
+.bd{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.72);font-size:.75rem;font-weight:600}
+.tt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:8px;font-weight:600;font-size:.9375rem;line-height:1.3}
+.tx{display:block}
+.st{display:block;margin-top:2px;font-size:.8125rem;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list .cd{display:flex;align-items:center;gap:14px}
+.list .th{flex:none;width:128px}
+.list .tall .th,.list.tall .th{width:56px}
+.list .tx{flex:1;min-width:0}
+.list .tt{margin-top:0}
+.x{all:unset;position:absolute;right:12px;top:12px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;
+  cursor:pointer;background:rgba(0,0,0,.72);opacity:0;transition:opacity .15s ease}
+.list .x{top:50%;margin-top:-14px}
+.it:hover .x,.it:focus-within .x{opacity:1}
+@media (hover:none){.x{opacity:1}}
+.x svg{width:14px;height:14px}
+.ss{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.sr{font-size:.8125rem}
+.sr div:first-child{display:flex;justify-content:space-between;gap:8px;color:var(--mut)}
+.sr div:first-child span:last-child{flex:none;white-space:nowrap}
+.sr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff}
+.sb{height:4px;margin-top:4px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
+.sb i{display:block;height:100%;background:rgb(var(--acc))}
+.sc{display:flex;gap:14px}
+.sc .th{flex:none;width:84px;aspect-ratio:2/3}
+.sc .tx{flex:1;min-width:0}
+.em{padding:48px 0;text-align:center;color:var(--mut)}
+.set{max-width:680px;margin-top:24px;border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row b{display:block;font-weight:600;font-size:.9375rem}
+.row small{display:block;margin-top:2px;font-size:.8125rem;color:var(--mut);line-height:1.4}
+select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:#171717}
+.sw{all:unset;flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.18);cursor:pointer;transition:background-color .15s ease}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .15s ease}
+.sw[aria-checked=true]{background:rgb(var(--acc))}
+.sw[aria-checked=true]::after{transform:translateX(18px);background:var(--on)}
+.b{all:unset;box-sizing:border-box;min-height:40px;padding:0 16px;display:inline-flex;align-items:center;border-radius:10px;
+  font-size:.875rem;font-weight:600;cursor:pointer;background:rgba(255,255,255,.1)}
+.b:hover{background:rgba(255,255,255,.16)}
+.b.d{background:#b91c1c}
+.b.d:hover{background:#dc2626}
+[hidden]{display:none!important}
+@media (max-width:640px){body{padding:16px 12px 40px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .grid.tall{grid-template-columns:repeat(3,minmax(0,1fr))}.list .th{width:96px}.row{flex-wrap:wrap}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="top"><img src="${LOGO}" alt=""><h1>VikTempest</h1>
+<div class="seg" role="tablist" aria-label="Bereich"><button role="tab" data-p="h" aria-selected="true">Verlauf</button><button role="tab" data-p="s" aria-selected="false">Einstellungen</button></div></div>
+<section id="ph">
+<div class="bar"><div class="seg" role="tablist" aria-label="Verlauf"><button role="tab" data-k="a" aria-selected="true">Anime</button><button role="tab" data-k="m" aria-selected="false">Manga</button><button role="tab" data-k="s" aria-selected="false">Staffeln</button></div>
+<input class="q" id="q" type="search" placeholder="Titel suchen" aria-label="Verlauf durchsuchen">
+<div class="seg sp" role="radiogroup" aria-label="Ansicht"><button role="radio" data-v="cards" aria-selected="true" aria-label="Karten"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>Karten</button><button role="radio" data-v="list" aria-selected="false" aria-label="Liste"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 5h16v3H4zm0 5.5h16v3H4zM4 16h16v3H4z"/></svg>Liste</button></div></div>
+<div id="out" aria-live="polite"></div></section>
+<section id="ps" hidden><div class="set" id="set"></div></section>
+<script>
+(function(){
+  var D=null,kind="a",view="cards",q="";
+  function $(id){return document.getElementById(id)}
+  function esc(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  function pad(n){return(n<10?"0":"")+n}
+  var DAYS=["So","Mo","Di","Mi","Do","Fr","Sa"];
+  function day(t){var d=new Date(t*1000),n=new Date(),y=new Date(n.getFullYear(),n.getMonth(),n.getDate()-1);
+    if(d.toDateString()===n.toDateString())return "Heute";if(d.toDateString()===y.toDateString())return "Gestern";
+    return DAYS[d.getDay()]+", "+d.getDate()+"."+(d.getMonth()+1)+"."+(d.getFullYear()!==n.getFullYear()?d.getFullYear():"")}
+  function hm(t){var d=new Date(t*1000);return pad(d.getHours())+":"+pad(d.getMinutes())}
+  function when(t){var g=day(t);return(g==="Heute"||g==="Gestern"?g.toLowerCase():g)+" "+hm(t)}
+  function img(u){return u?'<img src="'+esc(u)+'" alt="" loading="lazy" onload="this.className=\\'ok\\'">':""}
+  var X='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  function sel(group,attr,val){Array.prototype.forEach.call(document.querySelectorAll(group+" ["+attr+"]"),function(b){b.setAttribute("aria-selected",b.getAttribute(attr)===val);if(b.getAttribute("role")==="radio")b.setAttribute("aria-checked",b.getAttribute(attr)===val)})}
+  function card(x){
+    var pct=x.c?100:(x.d?Math.min(100,Math.round(x.p*100/x.d)):0),m=x.k==="m";
+    var sub=m?"Kapitel "+x.e:"Folge "+x.e+(x.et?" · "+x.et:"");
+    return '<div class="it"><button class="cd" data-a="'+(m?"open":"play")+'" data-k="'+x.k+'" data-m="'+x.m+'" data-e="'+x.e+'" aria-label="'+
+      esc(x.ti+", "+sub+(m?"":x.c?", nochmal ansehen":", weiterschauen"))+'"><span class="th">'+img(m?x.cv:(x.im||x.cv))+
+      (m?"":'<span class="pr"><i style="width:'+pct+'%"></i></span>')+(view==="cards"?'<span class="bd">'+(m?"Kap. ":"Folge ")+x.e+'</span>':"")+
+      '</span><span class="tx"><span class="tt">'+esc(x.ti)+'</span><span class="st">'+esc(sub)+'</span><span class="st">'+
+      (m?"gelesen ":x.c?"gesehen ":"angefangen ")+when(x.t)+'</span></span></button>'+
+      '<button class="x" data-a="remove" data-k="'+x.k+'" data-m="'+x.m+'" data-e="'+x.e+'" aria-label="'+esc(x.ti+" "+(m?"Kapitel ":"Folge ")+x.e)+' aus dem Verlauf entfernen">'+X+'</button></div>'}
+  function seriesCard(s){
+    return '<div class="it"><button class="cd sc" data-a="open" data-k="a" data-m="'+s.m+'" aria-label="'+esc(s.ti)+' öffnen"><span class="th">'+img(s.cv)+
+      '</span><span class="tx"><span class="tt">'+esc(s.ti)+'</span><span class="st">Zuletzt: '+esc(s.cur)+' · Folge '+s.e+' · '+when(s.t)+'</span><span class="ss">'+
+      s.seasons.map(function(x){var w=x.done&&x.n?x.n:x.w,p=x.n?Math.min(100,Math.round(w*100/x.n)):0;
+        return '<span class="sr"><div><span>'+esc(x.ti)+'</span><span>'+(x.done?"Fertig · ":"")+w+(x.n?"/"+x.n:"")+'</span></div>'+
+          (x.n?'<div class="sb"><i style="width:'+p+'%"></i></div>':"")+'</span>'}).join("")+'</span></span></button></div>'}
+  function render(){
+    var out=$("out");if(!D){out.innerHTML='<div class="em">Lädt…</div>';return}
+    var f=function(x){return !q||String(x.ti).toLowerCase().indexOf(q)!==-1||String(x.cur||"").toLowerCase().indexOf(q)!==-1};
+    if(kind==="s"){var ss=D.seasons.filter(f);
+      out.innerHTML=ss.length?'<div class="'+(view==="cards"?"grid":"list")+'" style="'+(view==="cards"?"grid-template-columns:repeat(auto-fill,minmax(320px,1fr))":"")+'">'+ss.map(seriesCard).join("")+"</div>"
+        :'<div class="em">'+(q?"Nichts gefunden.":"Noch keine Serien im Verlauf.")+"</div>";return}
+    var items=(kind==="m"?D.manga:D.anime).filter(f);
+    if(!items.length){out.innerHTML='<div class="em">'+(q?"Nichts gefunden.":kind==="m"?"Noch keine Kapitel im Verlauf. Kapitel kommen hierher, sobald Seanime sie bei AniList zählt.":"Noch keine Folgen im Verlauf. Eine Folge kommt hierher, sobald du sie ein paar Minuten geschaut hast.")+"</div>";return}
+    var groups=[],last=null;items.forEach(function(x){var g=day(x.t);if(g!==last){groups.push({g:g,xs:[]});last=g}groups[groups.length-1].xs.push(x)});
+    var cls=(view==="cards"?"grid":"list")+(kind==="m"?" tall":"");
+    out.innerHTML=groups.map(function(g){return "<h2>"+esc(g.g)+'</h2><div class="'+cls+'">'+g.xs.map(card).join("")+"</div>"}).join("")}
+  var SET=[
+    ["minMinutes","Verlauf ab","So lange muss eine Folge laufen, bis sie in den Verlauf kommt.",[[1,"1 Minute"],[3,"3 Minuten"],[5,"5 Minuten"],[10,"10 Minuten"]]],
+    ["view","Ansicht im Verlauf","",[["cards","Karten"],["list","Liste"]]],
+    ["mergeHome","Staffeln zusammenfassen","Eine Karte pro Serie auf der Startseite und bei Weiterschauen. Wirkt nach dem Neuladen der Startseite."],
+    ["episodesTab","Mit der Folgenliste öffnen","Anime-Seiten zeigen zuerst die Folgen. Aus: Seanime entscheidet selbst."],
+    ["countdown","Nächste Staffel starten","Nach der letzten Folge einer Staffel.",[[0,"Nur fragen"],[5,"nach 5 s"],[10,"nach 10 s"],[15,"nach 15 s"],[20,"nach 20 s"]]],
+    ["recs","Empfehlungen am Ende","Nach der letzten Staffel ein paar ähnliche Anime zeigen."],
+    ["themeButtons","Knöpfe in der Theme-Farbe","Aus: weiße Knöpfe."]];
+  function settings(){
+    var s=D.settings;$("set").innerHTML=SET.map(function(r){var v=s[r[0]],c;
+      if(r[3])c='<select data-s="'+r[0]+'" aria-label="'+esc(r[1])+'">'+r[3].map(function(o){return '<option value="'+o[0]+'"'+(String(o[0])===String(v)?" selected":"")+">"+o[1]+"</option>"}).join("")+"</select>";
+      else c='<button class="sw" role="switch" data-s="'+r[0]+'" aria-checked="'+(!!v)+'" aria-label="'+esc(r[1])+'"></button>';
+      return '<div class="row"><div><b>'+r[1]+"</b>"+(r[2]?"<small>"+r[2]+"</small>":"")+"</div>"+c+"</div>"}).join("")+
+      '<div class="row"><div><b>Verlauf löschen</b><small>Entfernt alle Folgen und Kapitel aus dem Verlauf. AniList bleibt, wie es ist.</small></div><span id="clr"><button class="b" data-a="ask">Löschen…</button></span></div>'}
+  document.addEventListener("click",function(ev){
+    var t=ev.target.closest("[data-p],[data-k][role=tab],[data-v],[data-a],[role=switch]");if(!t)return;
+    if(t.hasAttribute("data-p")){var p=t.getAttribute("data-p");sel(".top","data-p",p);$("ph").hidden=p!=="h";$("ps").hidden=p!=="s";if(p==="s"&&D)settings();return}
+    if(t.getAttribute("role")==="tab"){kind=t.getAttribute("data-k");sel("#ph .bar","data-k",kind);render();return}
+    if(t.hasAttribute("data-v")){view=t.getAttribute("data-v");sel("#ph .bar","data-v",view);render();window.webview.send("set",{key:"view",value:view});return}
+    if(t.getAttribute("role")==="switch"){var on=t.getAttribute("aria-checked")!=="true";t.setAttribute("aria-checked",on);window.webview.send("set",{key:t.getAttribute("data-s"),value:on});return}
+    var a=t.getAttribute("data-a"),d={k:t.getAttribute("data-k"),m:+t.getAttribute("data-m"),e:+t.getAttribute("data-e")};
+    if(a==="ask"){$("clr").innerHTML='<button class="b d" data-a="clear">Wirklich löschen</button> <button class="b" data-a="keep">Abbrechen</button>';return}
+    if(a==="keep"){settings();return}
+    if(a==="clear"){window.webview.send("clear",{});return}
+    if(a==="remove"){var it=t.closest(".it");if(it)it.remove()}
+    window.webview.send(a,d)});
+  document.addEventListener("change",function(ev){var t=ev.target;if(!t.hasAttribute("data-s"))return;
+    var v=t.value;if(/^\\d+$/.test(v))v=+v;window.webview.send("set",{key:t.getAttribute("data-s"),value:v})});
+  $("q").addEventListener("input",function(){q=this.value.trim().toLowerCase();render()});
+  window.webview.on("data",function(d){var first=!D;D=d;if(first){view=d.settings.view||"cards";sel("#ph .bar","data-v",view)}
+    render();if(!$("ps").hidden)settings()});
+  window.webview.on("theme",function(d){var r=document.documentElement.style;
+    if(!d){r.removeProperty("--acc");r.removeProperty("--on");return}
+    var c=d.rgb,l=(.299*c[0]+.587*c[1]+.114*c[2])/255;r.setProperty("--acc",c.join(" "));r.setProperty("--on",l>.6?"#000":"#fff")});
+  render();window.webview.send("ready",{});
+})();
+</script></body></html>`
+
+        const page = ctx.newWebview({ slot: "screen", fullWidth: true, autoHeight: true, sidebar: { label: "VikTempest", icon: LOGO_ICON } })
+        page.setContent(() => PAGE)
+        themed.push(page)
+        function sendPage() {
+            try { page.channel.send("data", pageData()) }
+            catch (e) { console.warn("anime-ui: could not build the history page", e) }
+        }
+        page.channel.on("ready", () => { sendPage(); sendTheme() })
+        page.channel.on("play", (e) => { if (e && e.m && e.e) play(e.m, e.e) })
+        page.channel.on("open", (e) => {
+            if (!e || !e.m) return
+            if (e.k === "m") ctx.screen.navigateTo("/manga/entry", { id: String(e.m) })
+            else ctx.screen.navigateTo("/entry", { id: String(e.m) })
+        })
+        page.channel.on("remove", (e) => {
+            if (!e) return
+            saveHistory(history().filter((x) => !(x.k === e.k && x.m === e.m && x.e === e.e)))
+        })
+        page.channel.on("clear", () => {
+            saveHistory([])
+            sendPage()
+            ctx.toast.success("Verlauf gelöscht.")
+        })
+        page.channel.on("set", (e) => {
+            if (!e || !(e.key in DEFAULTS) || typeof e.value !== typeof DEFAULTS[e.key]) return
+            const s = settings()
+            s[e.key] = e.value
+            $storage.set("ui:settings", s)
+            if (e.key === "themeButtons") sendTheme()
+            if (e.key === "episodesTab") {
+                Promise.resolve(ctx.appSettings.set("library.defaultPlaybackSource", e.value ? EPISODES_TAB : ""))
+                    .catch((err) => console.warn("anime-ui: could not change the default episode source", err))
+            }
+        })
+
+        // Once: what Seanime itself remembers (the last episode and position per anime) goes into the
+        // history, so it doesn't start empty. Never again after that.
+        ctx.setTimeout(() => {
+            try {
+                if ($storage.get("ui:continuityImported")) return
+                const wh = JSON.parse(JSON.stringify(ctx.continuity.getWatchHistory() || {}))
+                const h = history()
+                Object.keys(wh).forEach((k) => {
+                    const it = wh[k]
+                    if (!it || !it.mediaId || !it.episodeNumber) return
+                    if (h.some((x) => x.k === "a" && x.m === it.mediaId && x.e === it.episodeNumber)) return
+                    const entry = listEntryOf(it.mediaId)
+                    const media = (entry && entry.media) || ani.get(it.mediaId, { stale: true }) || { id: it.mediaId }
+                    const t = Math.floor((Date.parse(it.timeUpdated || it.timeAdded || "") || Date.now()) / 1000)
+                    h.push(Object.assign(animeInfo(media), { k: "a", m: it.mediaId, e: it.episodeNumber, t: t,
+                        p: Math.floor(it.currentTime || 0), d: Math.floor(it.duration || 0),
+                        c: it.duration && it.currentTime / it.duration >= 0.8 ? 1 : 0 }))
+                })
+                saveHistory(h.sort((a, b) => a.t - b.t))
+                $storage.set("ui:continuityImported", true)
+            }
+            catch (e) {
+                console.warn("anime-ui: could not read Seanime's watch history", e)
+            }
+        }, 3000)
+
         ctx.screen.loadCurrent()
 
         // Your whole list with all relations in one request, at most once a day and a little after

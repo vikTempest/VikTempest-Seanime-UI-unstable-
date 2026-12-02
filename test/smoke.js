@@ -24,6 +24,7 @@ global.$anilist = {
     getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
         { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", startDate: { year: 2022 }, nextAiringEpisode: { episode: 9 } } },
         { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", startDate: { year: 2020 }, nextAiringEpisode: { episode: 8 } } }] }] } }),
+    getMangaCollection: () => ({ MediaListCollection: { lists: [{ entries: [{ media: { id: 900, title: { english: "Manga" }, coverImage: { large: "mc" } } }] }] } }),
     getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
@@ -31,9 +32,17 @@ global.$ui = { register: (fn) => { uiFn = fn } }
 let hook, tab, domReady
 const videoEvents = {}, timers = []
 const appended = []
-global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {} }
+let progressHook
+global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {}, onPreUpdateEntryProgress: (cb) => { progressHook = cb } }
+let pageView
 const ctx = {
     newWebview: (opts) => {
+        if (opts.slot === "screen") {
+            assert.strictEqual(opts.sidebar.label, "VikTempest")
+            pageView = { sent: [], handlers: {}, html: "" }
+            return { setContent: (f) => { pageView.html = f() }, channel: {
+                send: (ev, data) => pageView.sent.push([ev, data]), on: (ev, cb) => { pageView.handlers[ev] = cb } } }
+        }
         assert.strictEqual(opts.slot, "before-anime-entry-episode-list")
         return { setContent: (f) => assert(f().includes("webview.send(\"ready\"")), channel: {
             send: (ev, data) => sent.push([ev, data]), on: (ev, cb) => { handlers[ev] = cb } } }
@@ -49,6 +58,7 @@ const ctx = {
     anime: { registerEntryEpisodeTab: (o) => { tab = o } },
     appSettings: { set: () => Promise.resolve() },
     toast: { success: () => {} },
+    continuity: { getWatchHistory: () => ({ 1: { mediaId: 1, episodeNumber: 7, currentTime: 600, duration: 1400, timeUpdated: "2026-11-30T20:00:00Z" } }) },
     dom: {
         onReady: (cb) => { domReady = cb }, onMainTabReady: () => {},
         queryOne: (sel) => Promise.resolve(sel === "body" ? {
@@ -70,9 +80,16 @@ assert.deepStrictEqual(data.seasons.map((s) => s.title), ["Show", "Show 2"])
 assert.ok(!("progress" in data.seasons[0]))
 
 // History: episodes seen to 80 % are kept; "Weiterschauen" goes on after them, even if AniList is behind
-info = { media: { id: 3 }, episode: { episodeNumber: 6, progressNumber: 6 } }
-videoEvents["video-completed"]()
-assert.deepStrictEqual(disk["ui:history"].map((x) => [x.m, x.e]), [[3, 6]])
+info = { media: { id: 3, title: { english: "Show 2" } }, episode: { episodeNumber: 6, progressNumber: 6, episodeTitle: "Six" } }
+videoEvents["video-loaded"]()
+videoEvents["video-completed"]({ currentTime: 1200, duration: 1400 })
+assert.deepStrictEqual(disk["ui:history"].map((x) => [x.m, x.e, x.c, x.ti]), [[3, 6, 1, "Show 2"]])
+// Episode 7: only a minute watched -> not in the history yet (3 minutes by default)
+info.episode = { episodeNumber: 7, progressNumber: 7 }
+videoEvents["video-loaded"]()
+videoEvents["video-paused"]({ currentTime: 60, duration: 1400 })
+assert.strictEqual(disk["ui:history"].length, 1)
+videoEvents["video-terminated"]()
 sent.length = 0
 handlers.history()
 let hist = last("history")
@@ -148,7 +165,7 @@ card = last("card")
 assert.deepStrictEqual(card.items.map((x) => x.id), [101, 103, 104, 105])
 onNav({ pathname: "/entry", searchParams: { id: "1" } })
 assert.strictEqual(last("card"), null)
-// "Folgen" tab: Seanime's list as it is; a click goes over the home page into online streaming
+// "Folgen" tab: Seanime's list as it is; a click switches the same page to online streaming (id "01")
 const col = { episodes: [1] }
 assert.strictEqual(tab.onEpisodeCollection({ mediaId: 1, episodeCollection: col }), col)
 navigated.length = 0
@@ -158,9 +175,10 @@ tab.onSelectEpisode({ mediaId: 1, episodeNumber: 4 })
 assert.strictEqual(navigated.length, 0)
 setTimeout(() => {
     assert.strictEqual(calls[calls.length - 1], "cover:on")
-    assert.deepStrictEqual(navigated.pop(), ["/entry", {}])
-    onNav({ pathname: "/", searchParams: {} })
-    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "4" }])
+    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "01", tab: "onlinestream", episode: "4" }])
+    // From "01" the next switch flips back to "1"
+    onNav({ pathname: "/entry", searchParams: { id: "01", tab: "onlinestream", episode: "4" } })
+    tab.onSelectEpisode({ mediaId: 1, episodeNumber: 5 })
     videoEvents["video-loaded"]()
     setTimeout(() => assert.strictEqual(calls[calls.length - 1], "cover:off"), 0)
 }, 0)
@@ -193,5 +211,41 @@ setTimeout(() => {
     assert.strictEqual(appended.length, 1)
     assert.match(appended[0].text, /plugin-episode-tab-view\] \.UI-Carousel__root\{display:none\}/)
     assert.match(appended[0].text, /body\[data-anime-ui-loading\]::after/)
+    assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "1", tab: "onlinestream", episode: "5" }])
+    pageTests()
     console.log("smoke ok")
 }, 0)
+
+function pageTests() {
+    // Manga: a chapter counted on AniList goes into the history; anime progress doesn't
+    let n = 0
+    progressHook({ mediaId: 900, progress: 45, next: () => n++ })
+    progressHook({ mediaId: 3, progress: 8, next: () => n++ })
+    assert.strictEqual(n, 2)
+    // Seanime's own watch history comes in once
+    timers.forEach((f) => { try { f() } catch (e) {} })
+    const h = disk["ui:history"]
+    assert.ok(h.some((x) => x.k === "m" && x.m === 900 && x.e === 45 && x.ti === "Manga"))
+    assert.ok(h.some((x) => x.k === "a" && x.m === 1 && x.e === 7 && x.c === 0 && x.p === 600))
+    assert.strictEqual(disk["ui:continuityImported"], true)
+    // The page: anime newest first, manga, one series entry for seasons 1 and 2
+    assert.ok(pageView.html.includes("data:image/jpeg;base64,"))
+    pageView.handlers.ready()
+    const d = pageView.sent.filter((x) => x[0] === "data").pop()[1]
+    assert.deepStrictEqual(d.anime.map((x) => [x.m, x.e]), [[3, 6], [1, 7]])
+    assert.deepStrictEqual(d.manga.map((x) => x.e), [45])
+    assert.strictEqual(d.seasons.length, 1)
+    assert.deepStrictEqual(d.seasons[0].seasons.map((x) => x.m), [1, 3])
+    // Episode 7 of season 1 is unfinished: the button on its page resumes it
+    onNav({ pathname: "/entry", searchParams: { id: "1" } })
+    // Settings: kept, bad values ignored
+    pageView.handlers.set({ key: "minMinutes", value: 5 })
+    pageView.handlers.set({ key: "recs", value: "yes" })
+    pageView.handlers.set({ key: "nope", value: 1 })
+    assert.deepStrictEqual([disk["ui:settings"].minMinutes, disk["ui:settings"].recs, "nope" in disk["ui:settings"]], [5, true, false])
+    // Remove one, then clear all
+    pageView.handlers.remove({ k: "m", m: 900, e: 45 })
+    assert.ok(!disk["ui:history"].some((x) => x.k === "m"))
+    pageView.handlers.clear()
+    assert.deepStrictEqual(disk["ui:history"], [])
+}
