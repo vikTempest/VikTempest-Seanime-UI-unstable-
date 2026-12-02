@@ -111,7 +111,8 @@ function init() {
                 // season 3 stuck at episode 5 goes). A rewatch (REPEATING) always stays.
                 const cw = lc.continueWatchingList
                 if (cw && cw.length) {
-                    const furthest = {}, status = {}, listMedia = {}, lastSeen = {}
+                    const furthest = {}, status = {}, listMedia = {}, lastSeen = {}, doneAt = {}
+                    const recent = Date.now() / 1000 - 60 * 86400
                     const note = (m, ld) => {
                         if (!m || !m.id || !ld || !(m.startDate && m.startDate.year)) return
                         status[m.id] = ld.status
@@ -120,7 +121,13 @@ function init() {
                         if (on && !(furthest[r] >= dateKey(m))) furthest[r] = dateKey(m)
                     }
                     ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) =>
-                        ((list && list.entries) || []).forEach((en) => { if (en && en.media) { listMedia[en.media.id] = en.media; note(en.media, en) } }))
+                        ((list && list.entries) || []).forEach((en) => {
+                            if (!en || !en.media) return
+                            listMedia[en.media.id] = en.media
+                            note(en.media, en)
+                            const c = en.completedAt
+                            if (c && c.year) doneAt[en.media.id] = Date.UTC(c.year, (c.month || 1) - 1, c.day || 1) / 1000
+                        }))
                     ;(lc.lists || []).forEach((list) => (list.entries || []).forEach((en) => { if (en) note(en.media, en.listData) }))
                     // The plugin's own history counts too: a season you have watched in is started.
                     // It also says when you last watched each series.
@@ -157,6 +164,9 @@ function init() {
                         if (has[r] || !furthest[r]) return
                         const ids = byRoot[r]
                         if (!ids.some((id) => status[id] === "COMPLETED" && listMedia[id] && dateKey(listMedia[id]) === furthest[r])) return
+                        // Only series you finished lately (watched here or completed on AniList in the
+                        // last 60 days), not every old series that got a new season
+                        if (!(lastSeen[r] > recent) && !ids.some((id) => doneAt[id] > recent)) return
                         let best = null
                         ids.forEach((id) => {
                             const n = listMedia[id] || ani.get(id, { full: true, stale: true })
@@ -678,6 +688,7 @@ option{background:#171717;color:#fff}
         // In the "Folgen" tab only the episode grid, without Seanime's big episode carousel above it.
         // Plain CSS on Seanime's own class names, put on the page once (again after a reload).
         const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}" +
+            "body[data-anime-ui-banner] [data-home-screen]>.__header{display:none!important}" +
             "body[data-anime-ui-loading]::after{content:'';position:fixed;inset:0;z-index:2147483646;background:#0c0c0c}" +
             "body[data-anime-ui-loading]::before{content:'';position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;" +
             "box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;z-index:2147483647;" +
@@ -870,7 +881,13 @@ html,body{margin:0;background:transparent;color:#fff;color-scheme:dark;overflow:
 .l.r{background:rgba(255,255,255,.16);color:#fff}
 h2{margin:12px 0 0;font-size:clamp(1.4rem,2.6vw,2.25rem);font-weight:800;line-height:1.1;letter-spacing:-.01em;
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.m{margin-top:8px;font-size:.8125rem;color:rgba(255,255,255,.7)}
+.m{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:.8125rem;color:rgba(255,255,255,.75)}
+.sc{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-weight:800;font-size:.875rem}
+.sc svg{width:13px;height:13px}
+.sc.g{background:rgba(34,197,94,.28);color:#4ade80}
+.sc.y{background:rgba(234,179,8,.28);color:#facc15}
+.sc.o{background:rgba(249,115,22,.28);color:#fb923c}
+.sc.r{background:rgba(239,68,68,.28);color:#f87171}
 p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .pr{width:220px;height:4px;margin-top:14px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden}
 .pr i{display:block;height:100%;background:rgb(var(--acc))}
@@ -879,21 +896,33 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
 .b:hover{filter:brightness(1.12)}
 .b:focus-visible,.d:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .b svg{width:18px;height:18px}
-#d{position:absolute;z-index:2;right:20px;bottom:18px;display:flex;gap:6px}
-.d{all:unset;width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.35);cursor:pointer;transition:width .2s ease,background-color .2s ease}
-.d[aria-current=true]{width:22px;background:#fff}
+#d{position:absolute;z-index:2;right:12px;bottom:8px;display:flex}
+.d{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;min-width:24px;height:32px;padding:0 4px;cursor:pointer}
+.d span{display:block;position:relative;width:10px;height:10px;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.35);
+  transition:width .25s ease,background-color .15s ease}
+.d:hover span{background:rgba(255,255,255,.6)}
+.d[aria-current=true] span{width:36px;background:rgba(255,255,255,.3)}
+.d i{position:absolute;inset:0;width:0;background:#fff}
+.d[aria-current=true] i{animation:fill 8s linear forwards}
+.hold .d i{animation-play-state:paused}
+@keyframes fill{to{width:100%}}
 @media (max-width:640px){#h{margin:4px 8px 8px;height:340px}.c{max-width:none;right:20px}p{-webkit-line-clamp:2;font-size:.875rem}
   .s::after{background:linear-gradient(0deg,rgba(10,10,10,.95) 0%,rgba(10,10,10,.6) 55%,rgba(10,10,10,.1) 100%)}}
-@media (prefers-reduced-motion:reduce){.s,.bg,.d,.b{transition:none}}
+@media (prefers-reduced-motion:reduce){.s,.bg,.d span,.b{transition:none}.d[aria-current=true] i{animation:none;width:100%}}
 </style></head><body><div id="h" role="region" aria-roledescription="Karussell" aria-label="Für dich"></div><script>
 (function(){
   var h=document.getElementById("h"),S=[],i=0,timer=null,hold=false;
   function esc(x){return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  // AniList score as x/10 in a coloured badge: green great, yellow good, orange okay, red weak
+  function score(n){var c=n>=80?"g":n>=70?"y":n>=60?"o":"r";
+    return '<span class="sc '+c+'" aria-label="Bewertung '+(n/10).toFixed(1)+' von 10"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'+(n/10).toFixed(1)+"</span>"}
   var PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
   function show(n){if(!S.length)return;i=(n+S.length)%S.length;
     Array.prototype.forEach.call(h.querySelectorAll(".s"),function(s,k){s.className="s"+(k===i?" on":"");s.setAttribute("aria-hidden",k!==i)});
     Array.prototype.forEach.call(h.querySelectorAll(".d"),function(d,k){d.setAttribute("aria-current",k===i)})}
-  function tick(){clearInterval(timer);timer=setInterval(function(){if(!hold&&S.length>1)show(i+1)},8000)}
+  // The active dot fills up over 8 s (paused while you point at the banner); when full, the next slide
+  function tick(){}
+  h.addEventListener("animationend",function(ev){if(ev.animationName==="fill"&&S.length>1)show(i+1)});
   window.webview.on("banner",function(list){
     S=list||[];if(!S.length){h.className="off";h.innerHTML="";return}
     h.className="";
@@ -901,17 +930,18 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
       return '<div class="s" data-id="'+x.id+'" role="group" aria-roledescription="Folie" aria-label="'+(k+1)+' von '+S.length+'">'+
         (x.img?'<img class="bg" src="'+esc(x.img)+'" alt="" onload="this.className=\\'bg ok\\'">':"")+
         '<div class="c"><span class="l'+(x.kind==="rec"?" r":"")+'">'+esc(x.label)+'</span><h2>'+esc(x.title)+'</h2>'+
-        (x.meta?'<div class="m">'+esc(x.meta)+"</div>":"")+(x.desc?"<p>"+esc(x.desc)+"</p>":"")+
+        ((x.meta||x.score)?'<div class="m">'+(x.score?score(x.score):"")+(x.meta?"<span>"+esc(x.meta)+"</span>":"")+"</div>":"")+(x.desc?"<p>"+esc(x.desc)+"</p>":"")+
         (x.pct?'<div class="pr"><i style="width:'+x.pct+'%"></i></div>':"")+
         '<button class="b" data-id="'+x.id+'" aria-label="'+esc(x.title)+' ansehen">'+PLAY+'Ansehen</button></div></div>'}).join("")+
-      (S.length>1?'<div id="d">'+S.map(function(x,k){return '<button class="d" data-k="'+k+'" aria-label="Folie '+(k+1)+': '+esc(x.title)+'"></button>'}).join("")+"</div>":"");
+      (S.length>1?'<div id="d">'+S.map(function(x,k){return '<button class="d" data-k="'+k+'" aria-label="Folie '+(k+1)+': '+esc(x.title)+'"><span><i></i></span></button>'}).join("")+"</div>":"");
     show(Math.min(i,S.length-1));tick();
   });
   h.addEventListener("click",function(ev){
     var d=ev.target.closest(".d");if(d){show(+d.getAttribute("data-k"));tick();return}
     var s=ev.target.closest("[data-id]");if(s)window.webview.send("open",{id:+s.getAttribute("data-id")})});
-  h.addEventListener("mouseenter",function(){hold=true});h.addEventListener("mouseleave",function(){hold=false});
-  h.addEventListener("focusin",function(){hold=true});h.addEventListener("focusout",function(){hold=false});
+  function setHold(v){h.classList.toggle("hold",v)}
+  h.addEventListener("mouseenter",function(){setHold(true)});h.addEventListener("mouseleave",function(){setHold(false)});
+  h.addEventListener("focusin",function(){setHold(true)});h.addEventListener("focusout",function(){setHold(false)});
   window.webview.on("theme",function(d){var r=document.documentElement.style;
     if(!d){r.removeProperty("--acc");r.removeProperty("--on");return}
     var c=d.rgb,l=(.299*c[0]+.587*c[1]+.114*c[2])/255;r.setProperty("--acc",c.join(" "));r.setProperty("--on",l>.6?"#000":"#fff")});
@@ -928,10 +958,10 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
         }
         function slideOf(m, kind, label, pct) {
             const c = m.coverImage || {}
-            const meta = [m.seasonYear, (m.genres || []).slice(0, 3).join(", "), m.meanScore ? m.meanScore + " %" : "",
+            const meta = [m.seasonYear || (m.startDate && m.startDate.year), (m.genres || []).slice(0, 3).join(", "),
                 m.episodes ? m.episodes + " Folgen" : ""].filter(Boolean).join(" · ")
             return { id: m.id, kind: kind, label: label, title: titleOf(m), img: m.bannerImage || c.extraLarge || c.large || "",
-                meta: meta, desc: plainText(m.description), pct: pct || 0 }
+                meta: meta, score: m.meanScore || 0, desc: plainText(m.description), pct: pct || 0 }
         }
 
         // Recommendations from the series you watched last, once a day and at most 3 AniList requests
@@ -943,7 +973,8 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
         function refreshRecs() {
             let r = null
             try { r = $storage.get("ui:recs") } catch (e) {}
-            if (r && Date.now() / 1000 - r.t < 20 * 3600) return false
+            // (lists from 0.7.7 had no genres: loaded again once)
+            if (r && Date.now() / 1000 - r.t < 20 * 3600 && (r.items || []).every((x) => x.genres)) return false
             const recent = []
             history().sort((a, b) => b.t - a.t).forEach((x) => { if (x.k === "a" && recent.indexOf(x.m) === -1) recent.push(x.m) })
             listEntryOf(0)
@@ -965,6 +996,17 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
                 catch (e) { console.warn("anime-ui: recommendations", e) }
             })
             const items = Object.keys(media).sort((a, b) => count[b] - count[a]).slice(0, 8).map((k) => media[k])
+            // AniList's recommendations come without genres: one more request for all of them
+            if (items.length) {
+                try {
+                    const g = ani.request({ query: "query($ids:[Int]){Page(perPage:20){media(id_in:$ids,type:ANIME){id genres seasonYear}}}",
+                        variables: { ids: items.map((m) => m.id) } })
+                    ;((g && g.Page && g.Page.media) || []).forEach((x) => {
+                        items.forEach((m) => { if (m.id === x.id) { m.genres = x.genres || []; m.seasonYear = x.seasonYear || m.seasonYear } })
+                    })
+                }
+                catch (e) { console.warn("anime-ui: genres for recommendations", e) }
+            }
             $storage.set("ui:recs", { t: Math.floor(Date.now() / 1000), items: items })
             return true
         }
@@ -1002,8 +1044,17 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
             recs().forEach((m) => { if (out.length < 7 && !listEntryOf(m.id)) add(slideOf(m, "rec", "Für dich")) })
             return out.slice(0, 7)
         }
+        // While our banner shows, Seanime's big banner at the top is hidden (one attribute on <body>,
+        // see STYLE), so there aren't two
         function sendBanner() {
-            try { banner.channel.send("banner", bannerData()) } catch (e) { console.warn("anime-ui: banner", e) }
+            let slides = []
+            try { slides = bannerData() } catch (e) { console.warn("anime-ui: banner", e) }
+            banner.channel.send("banner", slides)
+            ctx.dom.queryOne("body").then((b) => {
+                if (!b) return
+                if (slides.length) b.setAttribute("data-anime-ui-banner", "1")
+                else b.removeAttribute("data-anime-ui-banner")
+            }).catch(() => {})
         }
         banner.channel.on("ready", () => {
             sendBanner()
@@ -1241,6 +1292,7 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
             s[e.key] = e.value
             $storage.set("ui:settings", s)
             if (e.key === "themeButtons") sendTheme()
+            if (e.key === "banner") sendBanner()
             if (e.key === "syncToken") {
                 $storage.set("ui:syncGist", "")
                 $storage.set("ui:syncStatus", null)

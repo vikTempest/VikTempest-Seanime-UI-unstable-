@@ -333,7 +333,8 @@ function nextSeasonTest() {
         { status: "CURRENT", progress: 2, media: { id: 4, format: "TV", episodes: 12, startDate: { year: 2023 } } }] }] } })
     store["vsa:m:3"].status = "FINISHED"
     const keepHistory = disk["ui:history"]
-    disk["ui:history"] = [{ k: "a", m: 4, e: 2, t: 100, dk: 20231228 }, { k: "a", m: 1, e: 12, t: 200, dk: 20201228 }]
+    const nowS = Math.floor(Date.now() / 1000)
+    disk["ui:history"] = [{ k: "a", m: 4, e: 2, t: nowS - 200, dk: 20231228 }, { k: "a", m: 1, e: 12, t: nowS - 100, dk: 20201228 }]
     const lc = { lists: [], continueWatchingList: [{ type: "main", episodeNumber: 3, progressNumber: 3, localFile: { path: "x" },
         baseAnime: { id: 4, title: { english: "Alone" }, startDate: { year: 2023 } } }] }
     hook({ libraryCollection: lc, next: () => {} })
@@ -356,4 +357,13 @@ function nextSeasonTest() {
     tab.onSelectEpisode({ mediaId: 3, episodeNumber: 1 })
     assert.strictEqual(navigated.length, before + 1)
     navigated.pop()
+    // A series finished long ago (no recent history, completed years ago) gets nothing added
+    disk["ui:history"] = [{ k: "a", m: 4, e: 2, t: nowS - 200, dk: 20231228 }]
+    $anilist.getAnimeCollection = () => ({ MediaListCollection: { lists: [{ entries: [
+        { status: "COMPLETED", progress: 12, completedAt: { year: 2021, month: 3, day: 1 }, media: { id: 1, format: "TV", episodes: 12, startDate: { year: 2020 } } }] }] } })
+    const old = { lists: [], continueWatchingList: [JSON.parse(JSON.stringify(lc.continueWatchingList[1]))] }
+    hook({ libraryCollection: old, next: () => {} })
+    $anilist.getAnimeCollection = keep
+    assert.deepStrictEqual(old.continueWatchingList.map((e) => e.baseAnime.id), [4])
+    disk["ui:history"] = keepHistory
 }
