@@ -267,31 +267,13 @@ option{background:#171717;color:#fff}
 .i svg{width:18px;height:18px}
 #sw{display:none;align-items:center;gap:4px}
 #sw.on{display:inline-flex}
-#hb svg{width:16px;height:16px}
-#hb{gap:8px;margin:4px}
-#hb[aria-expanded=true]{background:rgba(255,255,255,.16)}
-#h{display:none;box-sizing:border-box;margin:4px 4px 12px;padding:4px 0}
-#h.on{display:block}
-.hs{padding:12px 0;border-top:1px solid rgba(255,255,255,.08)}
-.hs:first-child{border-top:0}
-.hh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-weight:600;font-size:.9375rem}
-.hh .cs{flex:none;margin:0;font-weight:500}
-.hs.cur .hh>span:first-child{color:rgb(var(--acc))}
-.bar{height:4px;margin-top:8px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden}
-.bar i{display:block;height:100%;background:rgb(var(--acc))}
-.he{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.ep{all:unset;box-sizing:border-box;min-height:32px;padding:0 10px;display:inline-flex;align-items:center;border-radius:8px;font-size:.8125rem;
-  cursor:pointer;background:rgba(255,255,255,.06);transition:background-color .15s ease}
-.ep:hover{background:rgba(255,255,255,.14)}
-.ep:focus-visible{box-shadow:0 0 0 2px rgba(255,255,255,.7)}
-.ep b{font-weight:600;margin-right:6px}
 .b:focus-visible{box-shadow:0 0 0 2px #0c0c0c,0 0 0 4px rgb(var(--acc))}
 #r{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 #w{gap:8px;margin:4px}
 #w[hidden]{display:none}
 #w svg{width:16px;height:16px}
 @media (max-width:640px){.h{font-size:1rem}.rw{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (prefers-reduced-motion:reduce){#p,.rc,.b,.i,.ep{transition:none}}
+@media (prefers-reduced-motion:reduce){#p,.rc,.b,.i{transition:none}}
 </style></head><body>
 <div id="c" role="region" aria-label="Wie geht es weiter" aria-live="polite"></div>
 <div id="r"><div id="p"><div class="h"><span id="t"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -301,17 +283,13 @@ option{background:#171717;color:#fff}
  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button class="i" id="nv"
  aria-label="Nächste Staffel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
  stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span>
-<button class="b p" id="w" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="wt"></span></button>
-<button class="b" id="hb" aria-expanded="false" aria-controls="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
- stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>Verlauf</button></div>
-<div id="h" role="region" aria-label="Verlauf"></div>
+<button class="b p" id="w" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span id="wt"></span></button></div>
 <script>
 (function(){
   var p=document.getElementById("p"),s=document.getElementById("s"),current=0;
   function esc(x){return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
   s.addEventListener("change",function(){var id=+s.value;if(id&&id!==current)window.webview.send("pick",{id:id})});
   window.webview.on("seasons",function(d){
-    hb.setAttribute("aria-expanded","false");h.className="";
     if(!d||!d.seasons){p.className="";document.getElementById("sw").className="";return}
     current=d.current;
     var cur=d.seasons.filter(function(x){return x.id===d.current})[0]||d.seasons[0];
@@ -340,33 +318,6 @@ option{background:#171717;color:#fff}
     var c=d.rgb,l=(.299*c[0]+.587*c[1]+.114*c[2])/255;
     document.documentElement.style.setProperty("--acc",c.join(" "));
     document.documentElement.style.setProperty("--on",l>.6?"#000":"#fff");
-  });
-  // History: what you watched of this series, season by season. Click an episode to watch it again.
-  var hb=document.getElementById("hb"),h=document.getElementById("h");
-  function pad(n){return(n<10?"0":"")+n}
-  function when(t){var d=new Date(t*1000),n=new Date(),y=new Date(n.getFullYear(),n.getMonth(),n.getDate()-1),
-    hm=pad(d.getHours())+":"+pad(d.getMinutes());
-    if(d.toDateString()===n.toDateString())return "heute "+hm;
-    if(d.toDateString()===y.toDateString())return "gestern "+hm;
-    return d.getDate()+"."+(d.getMonth()+1)+"."+(d.getFullYear()!==n.getFullYear()?d.getFullYear():"")}
-  hb.addEventListener("click",function(){
-    var open=hb.getAttribute("aria-expanded")!=="true";
-    hb.setAttribute("aria-expanded",open);h.className=open?"on":"";
-    if(open){h.innerHTML='<div class="cs">Lädt…</div>';window.webview.send("history",{})}
-  });
-  window.webview.on("history",function(d){
-    if(hb.getAttribute("aria-expanded")!=="true")return;
-    if(!d||!d.seasons.length){h.innerHTML='<div class="cs">Von dieser Serie hast du noch nichts geschaut.</div>';return}
-    h.innerHTML=d.seasons.map(function(x){
-      var tot=x.total||0,w=x.done&&tot?tot:x.watched,pct=tot?Math.min(100,Math.round(w*100/tot)):0;
-      return '<div class="hs'+(x.id===d.current?" cur":"")+'"><div class="hh"><span>'+esc(x.title)+'</span><span class="cs">'+
-        (x.done?"Fertig · ":"")+w+(tot?" von "+tot:"")+' gesehen</span></div>'+
-        (tot?'<div class="bar"><i style="width:'+pct+'%"></i></div>':"")+
-        (x.eps.length?'<div class="he">'+x.eps.slice(0,12).map(function(e){
-          return '<button class="ep" data-id="'+x.id+'" data-ep="'+e.e+'" aria-label="Folge '+e.e+(e.c?' nochmal ansehen':' weiterschauen')+'"><b>Folge '+e.e+'</b>'+(e.c?'':'angefangen · ')+when(e.t)+'</button>'}).join("")+'</div>'
-        :'<div class="cs" style="margin-top:8px">Stand laut AniList, einzelne Folgen merkt sich die Extension ab jetzt.</div>')+'</div>'}).join("");
-    Array.prototype.forEach.call(h.querySelectorAll(".ep"),function(b){b.onclick=function(){
-      window.webview.send("play",{id:+b.getAttribute("data-id"),episode:+b.getAttribute("data-ep")})}});
   });
   // End card: the next season with a countdown, or recommendations that close by themselves
   var c=document.getElementById("c"),timer=null;
@@ -499,25 +450,6 @@ option{background:#171717;color:#fff}
             return { episode: next }
         }
 
-        // What you watched of this series, season by season: { seasons: [{ id, title, watched,
-        // total, eps: [{ e, t }] newest first }] }. Seasons you haven't started are left out.
-        function historyFor(id) {
-            const s = seasonsFor(id)
-            const ids = s ? s.seasons.map((x) => x.id) : [id]
-            const h = history()
-            const seasons = ids.map((sid) => {
-                const entry = listEntryOf(sid)
-                const node = ani.get(sid, { stale: true }) || (entry && entry.media) || { id: sid }
-                const eps = h.filter((x) => x.k === "a" && x.m === sid).sort((a, b) => b.t - a.t).map((x) => ({ e: x.e, t: x.t, c: x.c ? 1 : 0 }))
-                return {
-                    id: sid, title: s ? s.seasons.filter((x) => x.id === sid)[0].title : titleOf(node),
-                    watched: watchedUpTo(sid), total: node.episodes || (entry && entry.media && entry.media.episodes) || 0,
-                    done: !!entry && entry.status === "COMPLETED", eps: eps,
-                }
-            }).filter((x) => x.watched > 0 || x.done || x.eps.length)
-            return { current: id, seasons: seasons }
-        }
-
         // Seasons of a series from the cache only (no AniList request), oldest first
         function cachedSeries(id) {
             const seen = {}, out = [], queue = [id]
@@ -596,17 +528,6 @@ option{background:#171717;color:#fff}
         view.channel.on("continue", () => {
             const n = nextEpisodeOf(mediaId)
             if (n) play(mediaId, n.episode)
-        })
-        // The history panel asks for its list when you open it
-        view.channel.on("history", () => {
-            let data = null
-            try { data = mediaId ? historyFor(mediaId) : null }
-            catch (e) { console.warn("anime-ui: could not build the history", e) }
-            view.channel.send("history", data)
-        })
-        view.channel.on("play", (e) => {
-            const id = e && parseInt(String(e.id), 10), ep = e && parseInt(String(e.episode), 10)
-            if (id && ep) play(id, ep)
         })
         view.channel.on("pick", (e) => {
             const id = e && parseInt(String(e.id), 10)

@@ -93,10 +93,6 @@ videoEvents["video-loaded"]()
 videoEvents["video-paused"]({ currentTime: 60, duration: 1400 })
 assert.strictEqual(disk["ui:history"].length, 1)
 videoEvents["video-terminated"]()
-sent.length = 0
-handlers.history()
-let hist = last("history")
-assert.deepStrictEqual(hist.seasons.map((x) => [x.id, x.watched, x.total, x.eps.length]), [[1, 7, 12, 0], [3, 6, 12, 1]])
 info = null
 
 // A new picker (page reload) gets the seasons again
