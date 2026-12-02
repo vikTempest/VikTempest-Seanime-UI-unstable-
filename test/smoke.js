@@ -26,7 +26,12 @@ global.$anilist = {
     getAnimeCollection: () => ({ MediaListCollection: { lists: [{ entries: [
         { status: "CURRENT", progress: 5, media: { id: 3, episodes: 12, status: "RELEASING", startDate: { year: 2022 }, nextAiringEpisode: { episode: 9, airingAt: 1800000000 } } },
         { status: "CURRENT", progress: 7, media: { id: 1, episodes: 12, status: "RELEASING", startDate: { year: 2020 }, nextAiringEpisode: { episode: 8, airingAt: 1800000000 } } }] }] } }),
-    getMangaCollection: () => ({ MediaListCollection: { lists: [{ entries: [{ media: { id: 900, title: { english: "Manga" }, coverImage: { large: "mc" } } }] }] } }),
+    getMangaCollection: () => ({ MediaListCollection: { lists: [{ entries: [
+        { status: "CURRENT", progress: 4, media: { id: 900, chapters: 10, title: { english: "Manga" }, coverImage: { large: "mc" } } },
+        { status: "CURRENT", progress: 20, media: { id: 901, chapters: 20, title: { english: "Done" } } },
+        { status: "PLANNING", media: { id: 902, title: { english: "Later" } } }] }] } }),
+    getMangaDetails: () => ({ recommendations: { edges: [900, 950].map((id) => ({ node: { mediaRecommendation:
+        { id: id, type: "MANGA", title: { english: "M" + id }, coverImage: { large: "c" } } } })) } }),
     getAnimeDetails: () => ({ recommendations: { edges: [1, 2, 3, 4, 5].map((i) => ({ node: { mediaRecommendation:
         { id: 100 + i, title: { english: "Rec " + i }, coverImage: { large: "c" + i }, isAdult: i === 2 } } })) } }),
 }
@@ -37,13 +42,18 @@ const appended = []
 let progressHook
 global.$app = { onAnimeLibraryCollection: (cb) => { hook = cb }, onAnimeLibraryStreamCollection: () => {}, onPreUpdateEntryProgress: (cb) => { progressHook = cb } }
 let pageView
-let observed, bannerView
+let observed, bannerView, mangaView
 const ctx = {
     newWebview: (opts) => {
         if (opts.slot === "after-home-screen-toolbar") {
             bannerView = { sent: [], handlers: {} }
             return { setContent: (f) => assert(f().includes("Karussell")), channel: {
                 send: (ev, data) => bannerView.sent.push([ev, data]), on: (ev, cb) => { bannerView.handlers[ev] = cb } } }
+        }
+        if (opts.slot === "manga-screen-bottom") {
+            mangaView = { sent: [], handlers: {} }
+            return { setContent: (f) => assert(f().includes("Karussell")), channel: {
+                send: (ev, data) => mangaView.sent.push([ev, data]), on: (ev, cb) => { mangaView.handlers[ev] = cb } } }
         }
         if (opts.slot === "screen") {
             assert.strictEqual(opts.sidebar.label, "VikTempest")
@@ -292,6 +302,14 @@ function continueCard() {
         assert.ok(slides.every((x) => x.id && x.title && x.label))
         bannerView.handlers.open({ id: 101 })
         assert.deepStrictEqual(navigated.pop(), ["/entry", { id: "101" }])
+        // Manga banner: what you read (next chapter, finished ones left out), then recommendations not on your list
+        mangaView.handlers.ready()
+        timers.pop()()
+        const ms = mangaView.sent.filter((x) => x[0] === "banner").pop()[1]
+        assert.deepStrictEqual(ms.map((x) => [x.id, x.label]), [[900, "Weiterlesen · Kapitel 5"], [950, "Für dich"]])
+        assert.ok(ms.every((x) => x.read) && ms[0].pct === 40)
+        mangaView.handlers.open({ id: 950 })
+        assert.deepStrictEqual(navigated.pop(), ["/manga/entry", { id: "950" }])
         nextSeasonTest()
         pageTests()
         console.log("smoke ok")

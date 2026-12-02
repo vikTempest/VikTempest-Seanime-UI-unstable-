@@ -451,9 +451,27 @@ option{background:#171717;color:#fff}
             }
             return listCache[id] || null
         }
+        // The same for your manga list
+        let mangaCache = null, mangaTime = 0
+        function mangaEntryOf(id) {
+            if (!mangaCache || Date.now() - mangaTime > 30000) {
+                mangaCache = {}
+                mangaTime = Date.now()
+                try {
+                    const col = JSON.parse(JSON.stringify($anilist.getMangaCollection(false)))
+                    ;((col && col.MediaListCollection && col.MediaListCollection.lists) || []).forEach((list) => {
+                        ;((list && list.entries) || []).forEach((e) => { if (e && e.media && e.media.id) mangaCache[e.media.id] = e })
+                    })
+                }
+                catch (e) {
+                    console.warn("anime-ui: could not read your manga list", e)
+                }
+            }
+            return mangaCache[id] || null
+        }
 
         // ---- Settings, kept across updates
-        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true, banner: true, syncToken: "" }
+        const DEFAULTS = { minMinutes: 3, view: "cards", mergeHome: true, episodesTab: true, countdown: 10, recs: true, themeButtons: true, banner: true, mangaBanner: true, syncToken: "" }
         function settings() {
             let s = null
             try { s = $storage.get("ui:settings") } catch (e) {}
@@ -694,6 +712,13 @@ option{background:#171717;color:#fff}
             "body[data-anime-ui-banner] [data-home-screen]>*{order:0!important}" +
             "body[data-anime-ui-banner] [data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]{order:-1!important}" +
             "body[data-anime-ui-banner] [data-home-screen] [data-home-toolbar-container]{margin-top:0!important;margin-bottom:0!important}" +
+            // Manga page: the banner (Seanime's spot at the bottom) moves to the top, in place of Seanime's header.
+            // Seanime can show the manga library on the home page too: the banner is only for the manga page.
+            "[data-webview-container=\"" + $EXT_ID + "-manga-screen-bottom\"]:not([data-manga-page-container] [data-webview-container=\"" + $EXT_ID + "-manga-screen-bottom\"]){display:none!important}" +
+            "body[data-anime-ui-manga-banner] [data-manga-library-view-container]:has(>[data-webview-container=\"" + $EXT_ID + "-manga-screen-bottom\"]){display:flex!important;flex-direction:column}" +
+            "body[data-anime-ui-manga-banner] [data-manga-library-view-container]>[data-webview-container=\"" + $EXT_ID + "-manga-screen-bottom\"]{order:-1!important}" +
+            "body[data-anime-ui-manga-banner] :is([data-manga-page-dynamic-banner-spacer],[data-manga-page-custom-banner-spacer])," +
+            "body[data-anime-ui-manga-banner] [data-manga-page-container] :is([data-library-header-container],[data-custom-library-banner-container],[data-custom-library-banner-top-spacer]){display:none!important}" +
             "body[data-anime-ui-loading]::after{content:'';position:fixed;inset:0;z-index:2147483646;background:#0c0c0c}" +
             "body[data-anime-ui-loading]::before{content:'';position:fixed;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;" +
             "box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,.15);border-top-color:#fff;z-index:2147483647;" +
@@ -947,6 +972,7 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
   function score(n){var c=n>=80?"g":n>=70?"y":n>=60?"o":"r";
     return '<span class="sc '+c+'" aria-label="Bewertung '+(n/10).toFixed(1)+' von 10"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'+(n/10).toFixed(1)+"</span>"}
   var PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  var BOOK='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5C5.5 4 8.5 4 11 5.5V20c-2.5-1.5-5.5-1.5-8 0zm10 0c2.5-1.5 5.5-1.5 8 0V20c-2.5-1.5-5.5-1.5-8 0z"/></svg>';
   function show(n){if(!S.length)return;i=(n+S.length)%S.length;
     Array.prototype.forEach.call(h.querySelectorAll(".s"),function(s,k){s.className="s"+(k===i?" on":"");s.setAttribute("aria-hidden",k!==i)});
     Array.prototype.forEach.call(h.querySelectorAll(".d"),function(d,k){d.setAttribute("aria-current",k===i)})}
@@ -962,7 +988,7 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
         '<div class="c"><span class="l'+(x.kind==="rec"?" r":"")+'">'+esc(x.label)+'</span><h2>'+esc(x.title)+'</h2>'+
         ((x.meta||x.score)?'<div class="m">'+(x.score?score(x.score):"")+(x.meta?"<span>"+esc(x.meta)+"</span>":"")+"</div>":"")+(x.desc?"<p>"+esc(x.desc)+"</p>":"")+
         (x.pct?'<div class="pr"><i style="width:'+x.pct+'%"></i></div>':"")+
-        '<button class="b" data-id="'+x.id+'" aria-label="'+esc(x.title)+' ansehen">'+PLAY+'Ansehen</button></div></div>'}).join("")+
+        '<button class="b" data-id="'+x.id+'" aria-label="'+esc(x.title)+(x.read?' lesen">'+BOOK+'Lesen':' ansehen">'+PLAY+'Ansehen')+'</button></div></div>'}).join("")+
       (S.length>1?'<div id="d">'+S.map(function(x,k){return '<button class="d" data-k="'+k+'" aria-label="Folie '+(k+1)+': '+esc(x.title)+'"><span><i></i></span></button>'}).join("")+"</div>":"");
     show(Math.min(i,S.length-1));tick();
   });
@@ -989,36 +1015,38 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
         function slideOf(m, kind, label, pct) {
             const c = m.coverImage || {}
             const meta = [m.seasonYear || (m.startDate && m.startDate.year), (m.genres || []).slice(0, 3).join(", "),
-                m.episodes ? m.episodes + " Folgen" : ""].filter(Boolean).join(" · ")
+                m.episodes ? m.episodes + " Folgen" : m.chapters ? m.chapters + " Kapitel" : ""].filter(Boolean).join(" · ")
             return { id: m.id, kind: kind, label: label, title: titleOf(m), img: m.bannerImage || c.extraLarge || c.large || "",
-                meta: meta, score: m.meanScore || 0, desc: plainText(m.description), pct: pct || 0 }
+                meta: meta, score: m.meanScore || 0, desc: plainText(m.description), pct: pct || 0, read: m.type === "MANGA" || !!m.chapters }
         }
 
         // Recommendations from the series you watched last, once a day and at most 3 AniList requests
-        function recs() {
+        function recs(manga) {
             let r = null
-            try { r = $storage.get("ui:recs") } catch (e) {}
+            try { r = $storage.get(manga ? "ui:mangaRecs" : "ui:recs") } catch (e) {}
             return (r && r.items) || []
         }
-        function refreshRecs() {
+        function refreshRecs(manga) {
+            const key = manga ? "ui:mangaRecs" : "ui:recs", entryOf = manga ? mangaEntryOf : listEntryOf
             let r = null
-            try { r = $storage.get("ui:recs") } catch (e) {}
+            try { r = $storage.get(key) } catch (e) {}
             // (lists from 0.7.7 had no genres: loaded again once)
             if (r && Date.now() / 1000 - r.t < 20 * 3600 && (r.items || []).every((x) => x.genres)) return false
             const recent = []
-            history().sort((a, b) => b.t - a.t).forEach((x) => { if (x.k === "a" && recent.indexOf(x.m) === -1) recent.push(x.m) })
-            listEntryOf(0)
-            Object.keys(listCache || {}).forEach((k) => {
-                const e = listCache[k]
+            history().sort((a, b) => b.t - a.t).forEach((x) => { if (x.k === (manga ? "m" : "a") && recent.indexOf(x.m) === -1) recent.push(x.m) })
+            entryOf(0)
+            const cache = (manga ? mangaCache : listCache) || {}
+            Object.keys(cache).forEach((k) => {
+                const e = cache[k]
                 if (e && e.status === "CURRENT" && recent.indexOf(e.media.id) === -1) recent.push(e.media.id)
             })
             const count = {}, media = {}
             recent.slice(0, 3).forEach((id) => {
                 try {
-                    const d = JSON.parse(JSON.stringify($anilist.getAnimeDetails(id)))
+                    const d = JSON.parse(JSON.stringify(manga ? $anilist.getMangaDetails(id) : $anilist.getAnimeDetails(id)))
                     ;((d && d.recommendations && d.recommendations.edges) || []).forEach((e) => {
                         const m = e && e.node && e.node.mediaRecommendation
-                        if (!m || !m.id || m.isAdult || listEntryOf(m.id)) return
+                        if (!m || !m.id || m.isAdult || entryOf(m.id)) return
                         count[m.id] = (count[m.id] || 0) + 1
                         media[m.id] = m
                     })
@@ -1029,7 +1057,7 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
             // AniList's recommendations come without genres: one more request for all of them
             if (items.length) {
                 try {
-                    const g = ani.request({ query: "query($ids:[Int]){Page(perPage:20){media(id_in:$ids,type:ANIME){id genres seasonYear}}}",
+                    const g = ani.request({ query: "query($ids:[Int]){Page(perPage:20){media(id_in:$ids,type:" + (manga ? "MANGA" : "ANIME") + "){id genres seasonYear}}}",
                         variables: { ids: items.map((m) => m.id) } })
                     ;((g && g.Page && g.Page.media) || []).forEach((x) => {
                         items.forEach((m) => { if (m.id === x.id) { m.genres = x.genres || []; m.seasonYear = x.seasonYear || m.seasonYear } })
@@ -1037,7 +1065,7 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
                 }
                 catch (e) { console.warn("anime-ui: genres for recommendations", e) }
             }
-            $storage.set("ui:recs", { t: Math.floor(Date.now() / 1000), items: items })
+            $storage.set(key, { t: Math.floor(Date.now() / 1000), items: items })
             return true
         }
 
@@ -1094,6 +1122,49 @@ p{margin:10px 0 0;font-size:.9375rem;line-height:1.5;color:rgba(255,255,255,.82)
         banner.channel.on("open", (e) => {
             const id = e && parseInt(String(e.id), 10)
             if (id) ctx.screen.navigateTo("/entry", { id: String(id) })
+        })
+
+        // ---- Manga page: the same banner, in Seanime's spot at the bottom of the manga page, moved to
+        // the top by the style sheet (see MANGA_STYLE). What you read (latest first), then recommendations.
+        const mangaBanner = ctx.newWebview({ slot: "manga-screen-bottom", fullWidth: true, autoHeight: true })
+        mangaBanner.setContent(() => BANNER)
+        themed.push(mangaBanner)
+        function mangaBannerData() {
+            if (!settings().mangaBanner) return []
+            mangaEntryOf(0)
+            const out = [], seen = {}
+            const add = (slide) => { if (!seen[slide.id]) { seen[slide.id] = true; out.push(slide) } }
+            const last = {}
+            history().forEach((x) => { if (x.k === "m" && !(last[x.m] >= x.t)) last[x.m] = x.t })
+            Object.keys(mangaCache || {}).map((k) => mangaCache[k])
+                .filter((e) => e && e.media && { CURRENT: 1, REPEATING: 1 }[e.status])
+                .sort((a, b) => (last[b.media.id] || b.updatedAt || 0) - (last[a.media.id] || a.updatedAt || 0))
+                .slice(0, 4).forEach((e) => {
+                    const p = e.progress || 0, total = e.media.chapters || 0
+                    if (total && p >= total) return
+                    add(slideOf(e.media, "watch", "Weiterlesen · Kapitel " + (p + 1), total ? Math.round(p * 100 / total) : 0))
+                })
+            recs(true).forEach((m) => { if (out.length < 7 && !mangaEntryOf(m.id)) add(slideOf(m, "rec", "Für dich")) })
+            return out.slice(0, 7).map((x) => Object.assign(x, { read: true }))
+        }
+        function sendMangaBanner() {
+            let slides = []
+            try { slides = mangaBannerData() } catch (e) { console.warn("anime-ui: manga banner", e) }
+            mangaBanner.channel.send("banner", slides)
+            ctx.dom.queryOne("body").then((b) => {
+                if (!b) return
+                if (slides.length) b.setAttribute("data-anime-ui-manga-banner", "1")
+                else b.removeAttribute("data-anime-ui-manga-banner")
+            }).catch(() => {})
+        }
+        mangaBanner.channel.on("ready", () => {
+            sendMangaBanner()
+            sendTheme()
+            ctx.setTimeout(() => { try { if (refreshRecs(true)) sendMangaBanner() } catch (e) { console.warn("anime-ui: manga recommendations", e) } }, 1500)
+        })
+        mangaBanner.channel.on("open", (e) => {
+            const id = e && parseInt(String(e.id), 10)
+            if (id) ctx.screen.navigateTo("/manga/entry", { id: String(id) })
         })
 
         // ---- The plugin's own page (left sidebar): history of anime, manga and seasons, and settings
@@ -1242,6 +1313,7 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
     ["countdown","Nächste Staffel starten","Nach der letzten Folge einer Staffel.",[[0,"Nur fragen"],[5,"nach 5 s"],[10,"nach 10 s"],[15,"nach 15 s"],[20,"nach 20 s"]]],
     ["recs","Empfehlungen am Ende","Nach der letzten Staffel ein paar ähnliche Anime zeigen."],
     ["banner","Banner auf der Startseite","Neue Folgen, was du schaust und Empfehlungen. Seanimes eigenen Banner kannst du unter Einstellungen → User Interface ausschalten."],
+    ["mangaBanner","Banner auf der Manga-Seite","Was du liest und Empfehlungen, statt Seanimes Kopfbereich."],
     ["themeButtons","Knöpfe in der Theme-Farbe","Aus: weiße Knöpfe."]];
   function settings(){
     var s=D.settings;$("set").innerHTML=SET.map(function(r){var v=s[r[0]],c;
@@ -1323,6 +1395,7 @@ select{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--
             $storage.set("ui:settings", s)
             if (e.key === "themeButtons") sendTheme()
             if (e.key === "banner") sendBanner()
+            if (e.key === "mangaBanner") sendMangaBanner()
             if (e.key === "syncToken") {
                 $storage.set("ui:syncGist", "")
                 $storage.set("ui:syncStatus", null)
