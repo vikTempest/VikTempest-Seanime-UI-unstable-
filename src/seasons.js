@@ -697,6 +697,8 @@ option{background:#171717;color:#fff}
         // Plain CSS on Seanime's own class names, put on the page once (again after a reload).
         const STYLE = "[data-anime-entry-page-plugin-episode-tab-view] .UI-Carousel__root{display:none}" +
             "body[data-anime-ui-banner] [data-home-screen]>.__header{display:none!important}" +
+            // Seanime's carousels cut off cards that grow on hover: room above and below, same layout
+            "[data-continue-watching-container] .UI-Carousel__content{padding:16px 0;margin:-16px 0}" +
             // Our banner takes the header's place: home becomes a column so it can move above the toolbar and other plugins.
             "body[data-anime-ui-banner] [data-home-screen]:has(>[data-webview-container=\"" + $EXT_ID + "-after-home-screen-toolbar\"]){display:flex!important;flex-direction:column}" +
             "body[data-anime-ui-banner] [data-home-screen]>*{order:0!important}" +
