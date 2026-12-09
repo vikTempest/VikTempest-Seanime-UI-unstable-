@@ -8,7 +8,7 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
 
 | Datei | Was | Version |
 |---|---|---|
-| [`extensions/viktempest-anime-ui-test.json`](extensions/viktempest-anime-ui-test.json) | VikTempest Anime UI (Plugin) | 2.0.3 |
+| [`extensions/viktempest-anime-ui-testrepo.json`](extensions/viktempest-anime-ui-testrepo.json) | VikTempest Anime UI (Test-Repo, eigene ID) | 2.1.0 |
 | [`extensions/viktempest-autopause.json`](extensions/viktempest-autopause.json) | VikTempest Manga Auto-Pause (Plugin) | 2.0.0 |
 | [`extensions/comick-source.json`](extensions/comick-source.json) | Comick (ohne AniList), Custom Source | 2.0.0 |
 | [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) | Custom CSS, Farben kommen aus dem Seanime-Theme | 2.0.0 |
@@ -17,7 +17,7 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
 
 1. Seanime öffnen → **Erweiterungen** → **Erweiterung hinzufügen** (Add extension).
 2. Diese Links einzeln einfügen und installieren:
-   - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-anime-ui-test.json`
+   - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-anime-ui-testrepo.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-autopause.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/comick-source.json`
 3. Die Plugins verlangen beim ersten Start Berechtigungen (AniList, Speicher, Netzwerk zu Comick/GitHub). Zustimmen.
