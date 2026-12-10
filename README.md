@@ -1,4 +1,4 @@
-# VikTempest Anime UI 2.0.0
+# VikTempest Anime UI 2.0.0 unstable
 
 Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix-Stil, Kalender „Diese Woche“, Top 10 der Season, „Weil du X geschaut hast“, Verlauf, Manga-Seite mit Comick-Kapiteln und mehr.
 
