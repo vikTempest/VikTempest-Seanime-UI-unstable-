@@ -8,7 +8,7 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
 
 | Datei | Was | Version |
 |---|---|---|
-| [`extensions/viktempest-anime-ui-testrepo.json`](extensions/viktempest-anime-ui-testrepo.json) | VikTempest Anime UI (Unstable, eigene ID) | 2.1.7 |
+| [`extensions/viktempest-anime-ui-testrepo.json`](extensions/viktempest-anime-ui-testrepo.json) | VikTempest Anime UI (Unstable, eigene ID) | 2.1.8 |
 | [`extensions/viktempest-autopause.json`](extensions/viktempest-autopause.json) | VikTempest Manga Auto-Pause (Plugin) | 2.0.0 |
 | [`extensions/comick-source.json`](extensions/comick-source.json) | Comick (ohne AniList), Custom Source | 2.0.0 |
 | [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) | Custom CSS, Farben kommen aus dem Seanime-Theme | 2.0.0 |
