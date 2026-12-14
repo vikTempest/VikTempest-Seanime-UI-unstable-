@@ -11,6 +11,7 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
 | [`extensions/viktempest-anime-ui-testrepo.json`](extensions/viktempest-anime-ui-testrepo.json) | VikTempest Anime UI (Unstable, eigene ID) | 2.1.13 |
 | [`extensions/viktempest-autopause.json`](extensions/viktempest-autopause.json) | VikTempest Manga Auto-Pause (Plugin) | 2.0.0 |
 | [`extensions/comick-source.json`](extensions/comick-source.json) | Comick (ohne AniList), Custom Source | 2.0.0 |
+| [`extensions/anilist-custom-ratings.json`](extensions/anilist-custom-ratings.json) | AniList Custom Ratings (Plugin): Knopf „Bewerten“ auf Anime- und Manga-Seiten, Kategorien-Bewertung, Custom Lists | 1.8.2 |
 | [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) | Custom CSS, Farben kommen aus dem Seanime-Theme | 2.0.0 |
 
 ## Installieren
@@ -20,8 +21,10 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-anime-ui-testrepo.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-autopause.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/comick-source.json`
+   - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/anilist-custom-ratings.json` (Custom Ratings, optional)
 3. Die Plugins verlangen beim ersten Start Berechtigungen (AniList, Speicher, Netzwerk zu Comick/GitHub). Zustimmen.
-4. Custom CSS: Inhalt von [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) kopieren → **Einstellungen → User Interface → Tab „CSS“ → Custom CSS** einfügen und speichern.
+4. Custom Ratings: Liegt unter **Erweiterungen** noch „AniList Custom Ratings“ 1.7 oder älter (Datei `anilist-custom-lists.json`), diese erst deinstallieren, sonst gibt es die Knöpfe doppelt. Deine Bewertungen liegen auf AniList und bleiben erhalten.
+5. Custom CSS: Inhalt von [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) kopieren → **Einstellungen → User Interface → Tab „CSS“ → Custom CSS** einfügen und speichern.
 
 Alternativ die JSON-Dateien aus dem [Release v2.0.0](../../releases/tag/v2.0.0) herunterladen und in den Seanime-Ordner `extensions` legen (Windows: `%APPDATA%\Seanime\extensions`), dann Seanime neu starten.
 
