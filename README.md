@@ -9,10 +9,13 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
 | Datei | Was | Version |
 |---|---|---|
 | [`extensions/viktempest-anime-ui-testrepo.json`](extensions/viktempest-anime-ui-testrepo.json) | VikTempest Anime UI (Unstable, eigene ID) | 2.1.16 |
-| [`extensions/viktempest-autopause.json`](extensions/viktempest-autopause.json) | VikTempest Manga Auto-Pause (Plugin) | 2.0.0 |
-| [`extensions/comick-source.json`](extensions/comick-source.json) | Comick (ohne AniList), Custom Source | 2.0.0 |
-| [`extensions/anilist-custom-ratings.json`](extensions/anilist-custom-ratings.json) | AniList Custom Ratings (Plugin): Knopf „Bewerten“ auf Anime- und Manga-Seiten, Kategorien-Bewertung, Custom Lists | 1.8.2 |
-| [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) | Custom CSS, Farben kommen aus dem Seanime-Theme | 2.0.0 |
+| [`extensions/viktempest-autopause.json`](extensions/viktempest-autopause.json) | VikTempest Manga Auto-Pause (Plugin) | wie Stable |
+| [`extensions/comick-source.json`](extensions/comick-source.json) | Comick (ohne AniList), Custom Source | wie Stable |
+| [`extensions/anilist-custom-ratings.json`](extensions/anilist-custom-ratings.json) | AniList Custom Ratings (Plugin): Knopf „Bewerten“ auf Anime- und Manga-Seiten, Kategorien-Bewertung, Custom Lists | wie Stable |
+| [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) | Custom CSS, Farben kommen aus dem Seanime-Theme | wie Stable |
+| [`providers/aniworld/manifest.json`](providers/aniworld/manifest.json) | AniWorld, Online-Stream-Provider (deutscher Dub und Sub) | wie Stable |
+
+Alles außer der Anime UI kommt automatisch aus dem [Stable-Repo](https://github.com/vikTempest/vikTempest-Seanime-UI) (stündlich, Workflow „Aus Stable übernehmen“). Die Anime UI geht den umgekehrten Weg: erst hier testen, dann nach Stable.
 
 ## Installieren
 
@@ -22,6 +25,7 @@ Eigene Oberfläche für [Seanime](https://seanime.app) mit Startseite im Netflix
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/viktempest-autopause.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/comick-source.json`
    - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/extensions/anilist-custom-ratings.json` (Custom Ratings, optional)
+   - `https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/providers/aniworld/manifest.json` (AniWorld, optional)
 3. Die Plugins verlangen beim ersten Start Berechtigungen (AniList, Speicher, Netzwerk zu Comick/GitHub). Zustimmen.
 4. Custom Ratings: Liegt unter **Erweiterungen** noch „AniList Custom Ratings“ 1.7 oder älter (Datei `anilist-custom-lists.json`), diese erst deinstallieren, sonst gibt es die Knöpfe doppelt. Deine Bewertungen liegen auf AniList und bleiben erhalten.
 5. Custom CSS: Inhalt von [`css/custom-css-ohne-feste-farbe.css`](css/custom-css-ohne-feste-farbe.css) kopieren → **Einstellungen → User Interface → Tab „CSS“ → Custom CSS** einfügen und speichern.

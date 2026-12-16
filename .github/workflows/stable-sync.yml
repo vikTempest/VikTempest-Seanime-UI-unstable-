@@ -1,0 +1,31 @@
+name: Aus Stable übernehmen
+
+# Alles, was Stable bekommt, bekommt Unstable auch (außer der Anime UI, die geht den umgekehrten Weg).
+# Läuft stündlich und auf Knopfdruck (Actions → "Aus Stable übernehmen" → Run workflow).
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: stable-sync
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stable holen
+        run: git clone --depth 1 https://github.com/vikTempest/vikTempest-Seanime-UI.git "$RUNNER_TEMP/stable"
+      - name: Übernehmen
+        run: python3 .github/stable_sync.py "$RUNNER_TEMP/stable" .
+      - name: Prüfen
+        run: for f in extensions/*.json providers/*/manifest.json; do python3 -c "import json,sys;json.load(open(sys.argv[1]))" "$f" || exit 1; done
+      - name: Speichern
+        run: |
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Aus Stable übernommen: $(git diff --cached --name-only | tr '\n' ' ')"
+          git push
