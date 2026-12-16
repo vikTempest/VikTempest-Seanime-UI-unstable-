@@ -1,0 +1,8 @@
+{
+  "css/viktempest-anime-ui.css": "45f13ee00c855f88276d89d6fe017b030848cebcecca78e35cb6d738d5cad03a",
+  "extensions/anilist-custom-ratings.json": "4155b58f675289cba2f1c9f1c2e526186523146916023a4b723c57c4ea37d215",
+  "extensions/comick-source.json": "9845eb180baceca2ab5fac519ab61858af86b0cb3d1c1fd7711dd3a8fb8c5a74",
+  "extensions/viktempest-autopause.json": "29c54434c9407587f0e0e6de9d583d09c36e34ffd3274d9bf3ea5393ed44615e",
+  "providers/aniworld/manifest.json": "75a9212502164f9b39c344ae871abdce0ebfc2742bf6a42e5038678704ec6b50",
+  "providers/aniworld/provider.js": "16f9f994dbf93c31e9101613b43c5275cc5a366cd648330c2a3af427264fe272"
+}

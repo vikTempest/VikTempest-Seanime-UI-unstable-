@@ -1,0 +1,13 @@
+{
+  "id": "aniworld-de",
+  "name": "AniWorld",
+  "description": "Deutsche Dubs und Subs von aniworld.to, abgespielt über VidMoly oder VOE. Findet die richtige Staffel auch bei langen Serien. Angepasst an das neue aniworld.to (Dez. 2026).",
+  "manifestURI": "https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/providers/aniworld/manifest.json",
+  "version": "2.2.0",
+  "author": "vikTempest",
+  "type": "onlinestream-provider",
+  "language": "javascript",
+  "lang": "de",
+  "icon": "https://aniworld.to/favicon.ico",
+  "payloadURI": "https://raw.githubusercontent.com/vikTempest/Seanime-UI-Test/main/providers/aniworld/provider.js"
+}
